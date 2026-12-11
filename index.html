@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>会议转写术语纠错台</title>
+<meta name="claude:search" content="一个给会议语音转写稿纠正专有名词和术语的交互工具。选样例、粘贴或口述转写，规则层按术语表和拼音近似自动改字并标出疑点，再请 Claude 结合上下文复核、生成纪要待办。附评测看板，用人工校对稿逐处核对术语错误数，样式像校对稿上的红笔批改。">
+<meta name="description" content="会议语音转写的术语纠错 demo：术语表＋拼音近似自动改字、疑点标注、Claude 复核与纪要生成，附基于人工校对稿的评测。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE 工作工具：冷静、精确，像编辑部的校对台
+   IDEA 校样：转写稿是校样，规则层用红笔改字，记忆用蓝笔，拿不准的用黄铅笔圈出，Claude 的改动用紫笔
+   PICTURE 演示页里的大张校样本身；评测页是每场会议“原始→规则层→同步后”的错误数哑铃图
+   COLOUR 白纸、墨黑；校对红 #d62718、编辑蓝 #1d5fd1、铅笔黄 #a86400、Claude 紫 #6a3fd0
+   TYPE Figtree（数字与英文）+ 系统中文黑体
+   LAYOUT 笔记本：标题与四个关键数字一行、下方标签；演示页校样 2/3 + 改动清单 1/3；手机上依次堆叠 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111317);--tint:light-dark(#f3f4f6,#1b1e24);--ink:light-dark(#15171c,#eceef2);--mut:light-dark(#5a606c,#a4aab5);--rule:light-dark(#e2e4e9,#2c3038);--red:light-dark(#d62718,#ff7364);--redbg:light-dark(#fdecea,#3a1815);--blue:light-dark(#1d5fd1,#86adff);--bluebg:light-dark(#e9f0fd,#16233d);--amber:light-dark(#a86400,#f2b453);--amberbg:light-dark(#fff1d6,#3a2b10);--vio:light-dark(#6a3fd0,#bba2ff);--viobg:light-dark(#f1ecfd,#2a2142)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 Figtree,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(16px,4vw)}
+h1,h2,h3{line-height:1.15;letter-spacing:-.01em;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+.num{font-family:Figtree,sans-serif;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-bottom:1px solid var(--rule);padding-top:clamp(20px,3vw,36px)}
+.head{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px 40px;align-items:end}
+h1{font-size:clamp(30px,4vw,44px);font-weight:800}
+.lede{margin:10px 0 0;color:var(--mut);max-width:38em}
+.note{margin:8px 0 0;font-size:13px;color:var(--amber)}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule)}
+.kpi{background:var(--bg);padding:12px 14px}
+.kpi b{display:block;font:800 clamp(21px,3vw,32px)/1.1 Figtree,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi b i{font-style:normal;color:var(--mut);font-weight:500;padding:0 .15em}
+.kpi span{font-size:13px;color:var(--mut);line-height:1.4;display:block;margin-top:4px}
+.kpi.hot b{color:var(--red)}
+.tabs{display:flex;gap:4px;margin-top:22px;overflow-x:auto}
+.tabs a{flex:none;padding:10px 16px 12px;text-decoration:none;color:var(--mut);font-weight:600;border-bottom:3px solid transparent}
+.tabs a[aria-current=page]{color:var(--ink);border-color:var(--ink)}
+@media(max-width:860px){.head{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:420px){.kpi{padding:10px}.kpi b{font-size:21px}}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <h1>会议转写术语纠错台</h1>
+        <p class="lede">把语音转写里听错的公司名、人名、产品名和术语改回标准写法：先按术语表和拼音自动改，拿不准的标成疑点，再请 Claude 结合上下文复核，最后生成纪要待办。</p>
+        <p class="note">演示样例、术语表里的公司名和人名都是虚构的；评测数字来自团队 5 场真实会议的转写和人工校对稿，原文不公开。</p>
+      </div>
+      <div class="kpis" aria-label="关键数字">
+        <div class="kpi hot"><b class="num">128<i>→</i>90</b><span>术语错误数：原始转写 → 规则层（5 场会、860 处术语）</span></div>
+        <div class="kpi"><b class="num">0</b><span>规则层新增的误改（没有把对的字改错）</span></div>
+        <div class="kpi"><b class="num">130<i>→</i>84</b><span>人工操作次数：全靠手改 → 规则层＋改一次全场同步</span></div>
+        <div class="kpi"><b class="num">85.1%<i>→</i>89.5%</b><span>术语准确率（规则层，剩下的交给 Claude 看上下文）</span></div>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="页面">
+      <a href="#demo" data-v="demo">纠错演示</a>
+      <a href="#eval" data-v="eval">评测</a>
+      <a href="#terms" data-v="terms">术语表与记忆</a>
+    </nav>
+  </div>
+</header>
+
+<style>
+.view{padding-block:clamp(20px,3vw,36px)}
+.view[hidden]{display:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{border:1px solid var(--rule);background:var(--bg);border-radius:999px;padding:8px 14px;min-height:40px;cursor:pointer;font-size:14px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip:focus-visible,.btn:focus-visible,.sus:focus-visible,.mini:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.demo{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);gap:24px;margin-top:18px;align-items:start}
+.sheet-box{border:1px solid var(--rule);background:var(--bg);box-shadow:0 1px 0 var(--rule)}
+.sheet-bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--rule);background:var(--tint)}
+.src{font-size:13px;color:var(--mut)}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--bg);padding:6px 12px;min-height:36px;font-size:14px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button[hidden]{display:none}
+.sheet{padding:clamp(16px,2.4vw,28px);font-size:17px;line-height:2.15;white-space:pre-wrap;min-height:300px;overflow-wrap:anywhere}
+.sheet del{color:var(--mut);text-decoration-thickness:1.5px;font-size:.82em}
+.mk{white-space:nowrap}
+.mk ins{text-decoration:none;font-weight:600;padding:1px 2px;border-radius:3px}
+.k-pinyin ins{color:var(--red);background:var(--redbg)}
+.k-pinyin del{text-decoration-color:var(--red)}
+.k-memory ins,.k-sug ins{color:var(--blue);background:var(--bluebg)}
+.k-memory del,.k-sug del{text-decoration-color:var(--blue)}
+.sus{all:unset;cursor:pointer;border-bottom:2px dashed var(--amber);background:var(--amberbg);padding:0 2px;border-radius:2px}
+.sus sup{color:var(--amber);font-size:.68em;font-weight:600;margin-left:2px}
+ins.ai{color:var(--vio);background:var(--viobg);text-decoration:none;font-weight:600;padding:1px 2px;border-radius:3px}
+del.ai{color:var(--vio);text-decoration-color:var(--vio);font-size:.82em}
+.gterm{border-bottom:2px solid color-mix(in srgb,var(--ink) 25%,transparent)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:10px 14px;border-top:1px solid var(--rule);font-size:13px;color:var(--mut)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.editor{padding:14px;border-bottom:1px solid var(--rule)}
+.editor textarea{width:100%;min-height:150px;border:1px solid var(--rule);border-radius:8px;padding:12px;font-size:16px;line-height:1.7;background:var(--bg);resize:vertical}
+.editor .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;font-size:13px;color:var(--mut)}
+.partial{color:var(--vio)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:8px;padding:10px 16px;min-height:44px;cursor:pointer;font-weight:600;font-size:15px}
+.btn.ghost{background:var(--bg);color:var(--ink);border-color:var(--rule)}
+.btn.vio{background:var(--vio);border-color:var(--vio);color:#fff}
+.btn[disabled]{opacity:.55;cursor:progress}
+.btn svg{width:18px;height:18px}
+.mic[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.score{padding:10px 14px;border-top:1px solid var(--rule);font-size:14px;display:flex;flex-wrap:wrap;gap:4px 18px}
+.score b{font-family:Figtree,sans-serif}
+</style>
+<main>
+<section class="view wrap" id="v-demo" aria-label="纠错演示">
+  <div class="chips" id="samples" role="group" aria-label="选择样例"></div>
+  <div class="demo">
+    <div class="sheet-box">
+      <div class="sheet-bar">
+        <span class="src" id="src-label"></span>
+        <div class="seg" role="group" aria-label="显示方式">
+          <button type="button" id="vw-mark" aria-pressed="true">批改稿</button>
+          <button type="button" id="vw-clean" aria-pressed="false">改后全文</button>
+          <button type="button" id="vw-gold" aria-pressed="false">人工校对稿</button>
+        </div>
+      </div>
+      <div class="editor" id="editor" hidden>
+        <label for="src-text" class="src">粘贴或口述一段转写（会按术语表实时批改）</label>
+        <textarea id="src-text" placeholder="例如：我们下周去衡岳驻场，跟宋晨对一下顶拓的接口……"></textarea>
+        <div class="row"><button type="button" class="btn ghost mic" id="mic" hidden aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>口述</span></button><span class="partial" id="partial"></span></div>
+      </div>
+      <div class="sheet" id="sheet" aria-live="polite"></div>
+      <div class="score" id="score" hidden></div>
+      <div class="legend"><span><i style="background:var(--red)"></i>规则层自动改（拼音近似）</span><span><i style="background:var(--blue)"></i>记忆自动改 / 已采纳</span><span><i style="background:var(--amber)"></i>疑点，点一下采纳</span><span><i style="background:var(--vio)"></i>Claude 复核改动</span></div>
+    </div>
+
+<style>
+.side{display:grid;gap:16px}
+.panel{border:1px solid var(--rule);padding:14px}
+.panel h3{font-size:15px;margin-bottom:8px}
+.counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule)}
+.counts div{background:var(--bg);padding:8px 10px;font-size:13px;color:var(--mut)}
+.counts b{display:block;font:800 26px/1.1 Figtree,sans-serif;color:var(--ink)}
+.counts .c-red b{color:var(--red)}.counts .c-amb b{color:var(--amber)}.counts .c-vio b{color:var(--vio)}
+.edits{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:360px;overflow:auto}
+.edits li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:8px 10px;border-left:3px solid var(--rule);background:var(--tint);font-size:14px}
+.edits li.k-pinyin{border-color:var(--red)}.edits li.k-memory,.edits li.k-sug{border-color:var(--blue)}.edits li.k-sus{border-color:var(--amber)}.edits li.k-ai{border-color:var(--vio)}.edits li.off{opacity:.55}
+.pair del{color:var(--mut)}
+.pair b{font-weight:700}
+.tag{font-size:12px;color:var(--mut);flex:1 1 8em}
+.mini{border:1px solid var(--rule);background:var(--bg);border-radius:6px;padding:4px 10px;min-height:32px;font-size:13px;cursor:pointer}
+.empty{color:var(--mut);font-size:14px;margin:0}
+.acts{display:grid;gap:8px}
+.msg{font-size:13px;color:var(--mut);margin:6px 0 0;min-height:1.2em}
+.msg.err{color:var(--red)}
+.teach{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center}
+.teach input{border:1px solid var(--rule);border-radius:8px;padding:9px 10px;font-size:16px;background:var(--bg);width:100%}
+.teach .btn{grid-column:1/-1}
+.keybox summary{cursor:pointer;font-weight:700;font-size:15px;min-height:28px}
+.keyform{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:8px}
+.keyform input{border:1px solid var(--rule);border-radius:8px;padding:9px 10px;font-size:16px;background:var(--bg);width:100%}
+.keyform input:first-child{grid-column:1/-1}
+@media(max-width:900px){.demo{grid-template-columns:minmax(0,1fr)}.edits{max-height:none}}
+</style>
+    <aside class="side" aria-label="改动清单">
+      <div class="counts"><div class="c-red"><b class="num" id="n-auto">0</b>自动改</div><div class="c-amb"><b class="num" id="n-sus">0</b>疑点</div><div class="c-vio"><b class="num" id="n-ai">–</b>Claude 改</div></div>
+      <div class="panel">
+        <h3>改动清单</h3>
+        <ol class="edits" id="edits"></ol>
+      </div>
+      <div class="acts">
+        <button type="button" class="btn vio" id="btn-ai">请 Claude 复核疑点和上下文</button>
+        <button type="button" class="btn ghost" id="btn-min">生成纪要待办：原始稿 vs 纠错稿</button>
+        <p class="msg" id="ai-msg"></p>
+      </div>
+      <details class="panel keybox" id="keybox" hidden>
+        <summary>在 claude.ai 以外使用 Claude</summary>
+        <p class="msg">不在 claude.ai 里打开时，复核、纪要和现场评测要用你自己的 Anthropic API Key。Key 只存在这台浏览器里，请求直接发到 api.anthropic.com，不经过别的服务器。</p>
+        <form class="keyform" id="keyform" autocomplete="off">
+          <input id="k-key" type="password" placeholder="Anthropic API Key（sk-ant-…）" aria-label="Anthropic API Key">
+          <input id="k-model" placeholder="claude-sonnet-5-5" aria-label="复核用的模型">
+          <input id="k-quick" placeholder="claude-haiku-5-5" aria-label="纪要用的模型">
+          <button class="btn ghost" type="submit">保存</button>
+          <button class="btn ghost" type="button" id="k-clear">清除</button>
+        </form>
+        <p class="msg" id="k-msg"></p>
+      </details>
+      <form class="panel" id="teach" autocomplete="off">
+        <h3>人工改一处，记住它</h3>
+        <div class="teach">
+          <input id="t-from" aria-label="错写" placeholder="错写（可在校样里划选）">
+          <span aria-hidden="true">→</span>
+          <input id="t-to" aria-label="正确写法" placeholder="正确写法" list="term-list">
+          <button class="btn ghost" type="submit">记住，并在全文同步</button>
+        </div>
+        <datalist id="term-list"></datalist>
+        <p class="msg" id="t-msg"></p>
+      </form>
+    </aside>
+  </div>
+
+<style>
+.minutes{margin-top:28px;border-top:2px solid var(--ink);padding-top:16px}
+.minutes h2{font-size:22px}
+.mcols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:14px}
+.mcol{border:1px solid var(--rule);padding:14px}
+.mcol h3{font-size:15px;color:var(--mut);font-weight:600}
+.mcol p{margin:8px 0}
+.mcol ol{margin:8px 0 0;padding-left:1.3em}
+.mcol li{margin:4px 0}
+.okterm{color:var(--blue);font-weight:600}
+.badterm{color:var(--red);font-weight:600;text-decoration:underline wavy var(--red)}
+@media(max-width:700px){.mcols{grid-template-columns:minmax(0,1fr)}}
+</style>
+  <div class="minutes" id="minutes" hidden>
+    <h2>同一个模型、同一个提示词，只换输入稿</h2>
+    <p class="src">蓝色是术语表里的标准写法；红色波浪线是已知的错写。</p>
+    <div class="mcols"><div class="mcol" id="m-raw"></div><div class="mcol" id="m-fix"></div></div>
+  </div>
+</section>
+
+<style>
+.ev-head{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px 40px;align-items:end}
+.ev-head h2{font-size:clamp(24px,3vw,34px)}
+.ev-head p{color:var(--mut);margin:8px 0 0}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule)}
+.flow div{background:var(--bg);padding:10px 12px}
+.flow b{display:block;font:800 30px/1.1 Figtree,sans-serif}
+.flow span{font-size:13px;color:var(--mut);line-height:1.35;display:block}
+.flow .f1 b{color:var(--red)}.flow .f2 b{color:var(--blue)}.flow .f3 b{color:var(--vio)}
+.dumb{margin-top:26px;display:grid;gap:4px}
+.drow{display:grid;grid-template-columns:12rem minmax(0,1fr) 9.5rem;gap:14px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
+.drow .lab{font-size:14px;line-height:1.3}
+.drow .lab small{display:block;color:var(--mut);font-size:13px}
+.track{position:relative;height:28px}
+.track::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px dashed var(--rule)}
+.bar{position:absolute;top:50%;height:4px;margin-top:-2px;background:color-mix(in srgb,var(--red) 35%,transparent)}
+.dot{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%}
+.d0{border:2px solid var(--mut);background:var(--bg)}
+.d1{background:var(--red)}
+.d3{background:var(--blue);width:10px;height:10px;margin:-5px 0 0 -5px}
+.vals{font:600 14px Figtree,sans-serif;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.vals i{font-style:normal;color:var(--mut);font-weight:500}
+.drow.axis{border-bottom:0;padding:0;font-size:13px;color:var(--mut)}
+.drow.axis .track{height:18px}
+.drow.axis .track::before{display:none}
+.drow.axis .track span{position:absolute;transform:translateX(-50%)}
+.drow.axis .vals{font:500 13px Figtree,sans-serif;color:var(--mut);white-space:normal}
+.keyline{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--mut);margin-top:10px}
+.keyline i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-2px}
+@media(max-width:760px){.ev-head{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.drow{grid-template-columns:minmax(0,1fr) 7.5rem;gap:4px 12px}.drow .lab{grid-column:1/-1}.drow.axis .lab{display:none}}
+</style>
+<section class="view wrap" id="v-eval" aria-label="评测" hidden>
+  <div class="ev-head">
+    <div>
+      <h2>规则层把术语错误减少约三成，没有把一处对的字改错</h2>
+      <p>标准答案是知识库里人工校对过的转写稿。只数术语表里的 94 个词，英文不分大小写；逐处对齐后看纠错稿在同一位置写得对不对。</p>
+    </div>
+    <div class="flow" aria-label="总数">
+      <div><b class="num">128</b><span>原始转写</span></div>
+      <div class="f1"><b class="num">90</b><span>规则层</span></div>
+      <div class="f2"><b class="num">81</b><span>＋人工改一次全场同步</span></div>
+      <div class="f3"><b class="num" id="flow-ai">?</b><span>Claude 复核在难例上再改对（见下方）</span></div>
+    </div>
+  </div>
+  <div class="keyline"><span><i style="border:2px solid var(--mut)"></i>原始转写</span><span><i style="background:var(--red)"></i>规则层</span><span><i style="background:var(--blue)"></i>＋人工改一次全场同步</span></div>
+  <div class="dumb" id="dumb"></div>
+
+<style>
+.tbl{overflow-x:auto;margin-top:26px}
+#ev-table{min-width:720px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+th{font-weight:600;color:var(--mut);font-size:13px;vertical-align:bottom;white-space:normal}
+td:first-child,th:first-child{text-align:left;white-space:normal}
+tfoot td{font-weight:800;border-top:2px solid var(--ink)}
+td.num{font-family:Figtree,sans-serif}
+.foot{font-size:13px;color:var(--mut);margin:8px 0 0}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:34px}
+.two h3{font-size:19px;margin-bottom:6px}
+.two p.d{color:var(--mut);font-size:14px;margin:0 0 12px}
+.pairs{display:flex;flex-wrap:wrap;gap:6px}
+.pairs span{border:1px solid var(--rule);padding:4px 10px;border-radius:6px;font-size:14px;white-space:nowrap}
+.pairs del{color:var(--mut)}
+.pairs b{color:var(--red)}
+.pairs small{color:var(--mut);margin-left:4px;font-family:Figtree,sans-serif}
+.pairs .agg{background:var(--redbg);border-color:transparent;color:var(--red);font-weight:600}
+.cats{display:grid;gap:14px}
+.cat .ct{display:grid;grid-template-columns:minmax(0,1fr) 3em;gap:10px;align-items:baseline;font-size:15px}
+.cat .ct b{text-align:right;font:800 18px Figtree,sans-serif}
+.cat .meter{height:8px;background:var(--tint);margin:4px 0 6px}
+.cat .meter i{display:block;height:100%;background:var(--vio)}
+.cat .meter.gray i{background:var(--mut)}
+.cat .eg{font-size:13px;color:var(--mut);line-height:1.6}
+.cat .eg del{color:var(--ink)}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+  <div class="tbl"><table id="ev-table"></table></div>
+  <p class="foot" id="ev-foot"></p>
+
+  <div class="two">
+    <div>
+      <h3>规则层改对了哪些</h3>
+      <p class="d">多是公司名、人名被听成同音或近音字。数字是改对的次数。</p>
+      <div class="pairs" id="fixed"></div>
+    </div>
+    <div>
+      <h3>剩下的 90 处是什么</h3>
+      <p class="d">规则层故意不碰：英文名被听成中文、错成了常用词的，都要看上下文。这部分交给 Claude 和人。</p>
+      <div class="cats" id="cats"></div>
+    </div>
+  </div>
+
+<style>
+.live{margin-top:38px;border:2px solid var(--vio);padding:clamp(16px,2.4vw,26px)}
+.live h3{font-size:21px}
+.live p{margin:8px 0 0;color:var(--mut);max-width:62em}
+.live .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.prog{flex:1 1 220px;height:10px;background:var(--tint)}
+.prog i{display:block;height:100%;width:0;background:var(--vio);transition:width .3s}
+.lres{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);margin-top:16px}
+.lres div{background:var(--bg);padding:10px 12px;font-size:13px;color:var(--mut)}
+.lres b{display:block;font:800 26px/1.15 Figtree,sans-serif;color:var(--ink)}
+.lres b i{font-style:normal;color:var(--mut);font-weight:500}
+.method{margin-top:36px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 36px}
+.method h3{font-size:19px;grid-column:1/-1}
+.method p{margin:0;font-size:15px}
+.method b{display:block;margin-bottom:2px}
+@media(max-width:760px){.method{grid-template-columns:minmax(0,1fr)}}
+</style>
+  <div class="live">
+    <h3>第三层：Claude 复核</h3>
+    <p id="live-intro">取规则层之后仍有错或动过字的 91 段（难例），再随机加 30 段本来就全对的段落当对照组，看 Claude 改对多少、会不会把对的改错。每段只给它术语表和更早会议学到的错写，不给标准答案。这一层在内部真实数据上跑，公开页只放结果；想自己试，可以在“纠错演示”页让 Claude 复核虚构样例。</p>
+    <div class="row" id="live-row" hidden><button type="button" class="btn vio" id="btn-live">开始现场评测</button><button type="button" class="btn ghost" id="live-dl" hidden>下载结果 JSON</button><div class="prog" aria-hidden="true"><i id="live-prog"></i></div><span class="src" id="live-msg"></span></div>
+    <div class="lres" id="live-res"></div>
+  </div>
+
+  <div class="method">
+    <h3>做法与边界</h3>
+    <p><b>术语表</b>只放标准写法（94 个：客户、供应商、产品、人名、业务词），不放错词。这是客户第一天就能给的东西。</p>
+    <p><b>拼音近似</b>只对中文专名开：同音、近音（平翘舌、前后鼻音、n/l）都算；三字以上的名字允许一个字声母不同，但首字要一样。</p>
+    <p><b>常用词保护</b>候选片段本身是常用词（如“公益”“公式”“家具”），或和前后字组成常用词，就不自动改，只标疑点。工艺、工时这类通用业务词也只提示。</p>
+    <p><b>记忆</b>人工改过一处，就把“错写→标准写法”记下来，后面同样的错写自动改；常用词、单字、太短的英文不自动套用。</p>
+    <p><b>跨会议记忆这次没帮上忙</b>5 场会各谈各的供应商，错写几乎不重复（90 处，和规则层一样）。同一客户连续开会时才会见效。</p>
+    <p><b>没算进来的</b>1 场电话录音（整理时删并较多，原稿和校对稿无法逐句对齐）；数字单位、成语等非术语错误；少量错误来自校对稿改写了句子、对不齐（单独列出）。</p>
+  </div>
+</section>
+
+<style>
+.tgrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:28px;align-items:start}
+.tgrid h2{font-size:22px;margin-bottom:6px}
+.tgrid p.d{color:var(--mut);font-size:14px;margin:0 0 12px}
+.addterm{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:8px;margin-bottom:12px}
+.addterm input,.addterm select{border:1px solid var(--rule);border-radius:8px;padding:9px 10px;font-size:16px;background:var(--bg);min-height:44px}
+.gl td,.gl th{white-space:normal;text-align:left}
+.gl td:nth-child(3),.gl th:nth-child(3){text-align:center}
+.gl td:last-child{text-align:right}
+.fz{font-size:12px;color:var(--blue);font-weight:600}
+.mem{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-height:520px;overflow:auto}
+.mem li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:6px 10px;background:var(--tint);font-size:14px}
+.mem li small{color:var(--mut);font-size:12px;flex:1 1 9em}
+.mem li.unsafe{background:var(--amberbg)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+@media(max-width:860px){.tgrid{grid-template-columns:minmax(0,1fr)}.addterm{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="view wrap" id="v-terms" aria-label="术语表与记忆" hidden>
+  <div class="tgrid">
+    <div>
+      <h2>术语表</h2>
+      <p class="d">“近音”列打勾的词会做拼音近似匹配。你在这里加的词只存在你自己的浏览器里。</p>
+      <form class="addterm" id="addterm" autocomplete="off">
+        <input id="nt-term" placeholder="新术语，如：周明远" aria-label="新术语" required>
+        <select id="nt-cat" aria-label="类别"><option>客户与合作方</option><option>产品</option><option>人名</option><option>业务与技术词</option></select>
+        <button class="btn" type="submit">加入</button>
+      </form>
+      <div class="tbl" style="margin-top:0"><table class="gl" id="gl"></table></div>
+    </div>
+    <div>
+      <h2>纠错记忆</h2>
+      <p class="d">从已校对的会议里自动学到的“错写→标准写法”，加上你在演示页教的。黄色是常用词，只作线索、不自动改。</p>
+      <ul class="mem" id="mem"></ul>
+      <div class="tools"><button type="button" class="btn ghost" id="copy-json">复制术语表和记忆（JSON）</button><button type="button" class="btn ghost" id="reset">恢复默认</button></div>
+      <p class="msg" id="tools-msg"></p>
+    </div>
+  </div>
+</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.26.0/dist/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/diff@5.2.0/dist/diff.min.js"></script>
+<script>
+/* 会议转写术语纠错引擎
+ * 三层：①历史纠错记忆（别名，精确匹配）②拼音近似（只对术语表里标了 fuzzy 的中文专名）③英文术语大小写规范
+ * 常用词保护：候选片段本身是常用词（或和前后字组成常用词）时，不自动改，只给“疑点”提示
+ * 浏览器和 Node 共用。pinyin 函数由外部注入（pinyin-pro）。
+ */
+(function (root) {
+  'use strict';
+  const INITIALS = ['zh', 'ch', 'sh', 'b', 'p', 'm', 'f', 'd', 't', 'n', 'l', 'g', 'k', 'h', 'j', 'q', 'x', 'r', 'z', 'c', 's', 'y', 'w'];
+  const FUZZY_I = { zh: 'z', ch: 'c', sh: 's', n: 'l', f: 'h' };
+  const FUZZY_F = { ing: 'in', eng: 'en', ang: 'an', iang: 'ian', uang: 'uan' };
+  const HAN = /[㐀-鿿]/;
+  const LATIN = /[A-Za-z0-9]/;
+  const HAS_LATIN = /[A-Za-z]/;
+
+  function splitSyl(py) {
+    for (const i of INITIALS) if (py.startsWith(i) && py.length > i.length) return [i, py.slice(i.length)];
+    return ['', py];
+  }
+  // 2 = 完全同音，1 = 模糊音（平翘舌、前后鼻音、n/l、f/h），0.5 = 韵母同、声母不同，0 = 不像
+  function sylScore(a, b) {
+    if (a === b) return 2;
+    const [ai, af] = splitSyl(a), [bi, bf] = splitSyl(b);
+    const fEq = (FUZZY_F[af] || af) === (FUZZY_F[bf] || bf);
+    if (fEq && (FUZZY_I[ai] || ai) === (FUZZY_I[bi] || bi)) return 1;
+    if (fEq) return 0.5;
+    return 0;
+  }
+  // 每个音节的模糊“代价”：声母模糊算 1，韵母模糊算 1
+  function fuzzCost(a, b) {
+    if (a === b) return 0;
+    const [ai, af] = splitSyl(a), [bi, bf] = splitSyl(b);
+    return (ai === bi ? 0 : 1) + (af === bf ? 0 : 1);
+  }
+  // 虚词：候选片段里和术语不同的字如果都是虚词，多半是正常说话（如“的技术”），不自动改
+  const STOP = new Set('的了和是在有就也都我你他她它您们这那个一不要会说对吧呢啊嘛呀么还又跟与及把被给让从到为以而但并或很太更最已才只再按'.split(''));
+  function matchLevel(tpy, wpy, term, win, isCommon) {
+    let near = 0, fuzzy = 0, cost = 0;
+    for (let k = 0; k < tpy.length; k++) {
+      const s = sylScore(tpy[k], wpy[k]);
+      if (s === 0) return null;
+      if (s === 0.5) near++;
+      if (s === 1) { fuzzy++; cost += fuzzCost(tpy[k], wpy[k]); }
+    }
+    // 不同的字全是虚词 → 不认
+    let diffAllStop = true, anyDiff = false, rest = '';
+    for (let k = 0; k < term.length; k++) {
+      if (term[k] !== win[k]) { anyDiff = true; if (!STOP.has(win[k])) diffAllStop = false; } else rest += term[k];
+    }
+    // 例：“的技术”≈X技术（剩下的“技术”是常用词）、两字词里只差虚词 → 不认；三字专名里差一个虚词、其余不是常用词 → 认
+    if (anyDiff && diffAllStop && (term.length <= 2 || rest.length < 2 || (isCommon && isCommon(rest)))) return null;
+    if (near === 0 && fuzzy === 0) return 'exact';
+    // 模糊音预算：两字词最多一处模糊，长词最多两处
+    if (near === 0) return cost <= (tpy.length <= 2 ? 1 : 2) ? 'fuzzy' : null;
+    // 3 字以上的词允许一个字声母不同，但首字（常是姓氏/品牌首字）必须一样，其余不能再模糊
+    if (near === 1 && tpy.length >= 3 && term[0] === win[0] && cost === 0) return 'near';
+    return null;
+  }
+  const lower = (s) => s.toLowerCase();
+  const isLatinTerm = (t) => HAS_LATIN.test(t);
+
+  function boundaryOK(text, s, e, str) {
+    // 英文开头/结尾的词，前后不能紧挨英文字母或数字
+    if (LATIN.test(str[0]) && s > 0 && LATIN.test(text[s - 1])) return false;
+    if (LATIN.test(str[str.length - 1]) && e < text.length && LATIN.test(text[e])) return false;
+    return true;
+  }
+
+  function findAll(text, needle, ci) {
+    const out = [];
+    if (!needle) return out;
+    const hay = ci ? lower(text) : text, nd = ci ? lower(needle) : needle;
+    let i = hay.indexOf(nd);
+    while (i !== -1) {
+      if (boundaryOK(text, i, i + nd.length, needle)) out.push(i);
+      i = hay.indexOf(nd, i + 1);
+    }
+    return out;
+  }
+
+  class TermFixer {
+    constructor(opts) {
+      this.pinyin = opts.pinyin; // (text) => array of syllables per char
+      this.common = opts.common || new Set();
+      this.setGlossary(opts.glossary || []);
+      this.setAliases(opts.aliases || []);
+      this.rejected = new Set(opts.rejected || []); // "from→to" 被人工驳回过的
+    }
+    setGlossary(g) {
+      this.glossary = g.slice().sort((a, b) => b.term.length - a.term.length);
+      this._tpy = new Map();
+      this._proper = new Set(this.glossary.filter((t) => t.cat !== '业务与技术词').map((t) => t.term));
+      for (const t of this.glossary) {
+        if (t.fuzzy && !isLatinTerm(t.term) && [...t.term].every((c) => HAN.test(c))) {
+          this._tpy.set(t.term, this.pinyin(t.term));
+        }
+      }
+    }
+    setAliases(a) {
+      this.aliases = a.slice().sort((x, y) => y.from.length - x.from.length);
+    }
+    isCommon(w) { return this.common.has(w); }
+
+    // 把“人工改过的一处错写”整理成可以复用的记忆：去掉两头的虚词，再判断能不能自动套用
+    vetAlias(fromRaw, to, knownGoodText) {
+      const EDGE = /^[\s，。、？！,.?!呃嗯啊哦什么个们说的了和是在有就也都我你他她它您这那一]+|[\s，。、？！,.?!呃嗯啊哦的了吗呢吧啊]+$/g;
+      let from = fromRaw.replace(EDGE, '');
+      if (!from) return null;
+      const nf = lower(from).replace(/\s+/g, ''), nt = lower(to).replace(/\s+/g, '');
+      if (nf === nt || nf.includes(nt)) return null;
+      const han = /^[\u3400-\u9fff]+$/.test(from);
+      let reason = '';
+      if ([...from.replace(/\s/g, '')].length < 2) reason = '单字，太容易误伤';
+      else if (han && this.isCommon(from)) reason = '“' + from + '”本身是常用词';
+      else if (han && HAN.test(to) && from.length > to.length && !(from.length === to.length + 1 && from[0] === from[1])) reason = '比术语长，边界不清';
+      else if (han && HAN.test(to) && from.length === to.length) {
+        let allStop = true, rest = '';
+        for (let k = 0; k < to.length; k++) { if (from[k] !== to[k]) { if (!STOP.has(from[k])) allStop = false; } else rest += to[k]; }
+        if (allStop && (to.length <= 2 || this.isCommon(rest))) reason = '只差虚词，正常说话里也会出现';
+      }
+      if (!reason && !han && /^[A-Za-z0-9\s]+$/.test(from) && from.replace(/\s/g, '').length <= 2) reason = '英文太短，容易误伤';
+      if (!reason && from.length > to.length + 6) reason = '比术语长太多，边界不清';
+      if (!reason && knownGoodText && knownGoodText.includes(from)) reason = '在正确文本里也以原样出现过';
+      return { from, to, safe: !reason, reason };
+    }
+
+    // 文本里已经写对的术语位置
+    findTerms(text) {
+      const taken = new Array(text.length).fill(false), out = [];
+      for (const t of this.glossary) {
+        const ci = isLatinTerm(t.term);
+        for (const s of findAll(text, t.term, ci)) {
+          const e = s + t.term.length;
+          let free = true;
+          for (let k = s; k < e; k++) if (taken[k]) { free = false; break; }
+          if (!free) continue;
+          for (let k = s; k < e; k++) taken[k] = true;
+          out.push({ s, e, term: t.term, text: text.slice(s, e) });
+        }
+      }
+      return out.sort((a, b) => a.s - b.s);
+    }
+
+    analyze(text) {
+      const cands = [];
+      const terms = this.findTerms(text);
+      const protectedMask = new Array(text.length).fill(false);
+      for (const o of terms) {
+        if (o.text === o.term) for (let k = o.s; k < o.e; k++) protectedMask[k] = true;
+        else cands.push({ s: o.s, e: o.e, from: o.text, to: o.term, kind: 'case', auto: true, conf: 1 });
+      }
+      const overlapsProtected = (s, e) => { for (let k = s; k < e; k++) if (protectedMask[k]) return true; return false; };
+      const rejected = (from, to) => this.rejected.has(from + '→' + to);
+
+      // ① 历史纠错记忆
+      for (const a of this.aliases) {
+        // 不安全的记忆（常用词等）默认不用；人工教的（hint）作为疑点提示
+        if (a.from === a.to || (a.safe === false && !a.hint)) continue;
+        for (const s of findAll(text, a.from, isLatinTerm(a.from))) {
+          const e = s + a.from.length;
+          if (overlapsProtected(s, e) || rejected(a.from, a.to)) continue;
+          const ok = a.safe !== false;
+          cands.push({ s, e, from: text.slice(s, e), to: a.to, kind: 'memory', auto: ok, conf: ok ? 0.97 : 0.55, src: a.src || '', why: ok ? '' : (a.reason || '需看上下文') });
+        }
+      }
+
+      // ② 拼音近似
+      if (this._tpy.size) {
+        const py = this.pinyin(text);
+        const n = text.length;
+        const consider = (s, e, core, term, tpy) => {
+          if (core === term || overlapsProtected(s, e) || rejected(core, term)) return;
+          for (let k = s; k < e; k++) if (!HAN.test(text[k])) return;
+          const cs = e - core.length; // core 起点（口吃时跳过第一个重复字）
+          const wpy = py.slice(cs, e);
+          const lv = matchLevel(tpy, wpy, term, core, (w) => this.isCommon(w));
+          if (!lv) return;
+          // 决策：专名（公司/产品/人名）放得开；通用业务词（工艺、工时……）本身就是常用词，同音的真词太多，只提示不自动改
+          const proper = this._proper.has(term);
+          const straddle = (s > 0 && HAN.test(text[s - 1]) && this.isCommon(text[s - 1] + text[s])) ||
+            (e < n && HAN.test(text[e]) && this.isCommon(text[e - 1] + text[e]));
+          const winCommon = this.isCommon(core);
+          const termCommon = this.isCommon(term);
+          const sug = (why) => cands.push({ s, e, from: text.slice(s, e), to: term, kind: 'pinyin', level: lv, auto: false, conf: 0.5, why });
+          if (straddle) { if (proper && lv === 'exact') sug('可能是跨词误配，需看上下文'); return; }
+          if (winCommon) { if (lv === 'exact') sug('“' + core + '”本身是常用词，需看上下文'); return; }
+          if (termCommon || !proper) { if (lv === 'exact') sug('同音词，需看上下文'); else if (!termCommon && lv === 'fuzzy') cands.push({ s, e, from: text.slice(s, e), to: term, kind: 'pinyin', level: lv, auto: true, conf: 0.8 }); return; }
+          cands.push({ s, e, from: text.slice(s, e), to: term, kind: 'pinyin', level: lv, auto: true, conf: lv === 'exact' ? 0.93 : lv === 'fuzzy' ? 0.85 : 0.72 });
+        };
+        for (const [term, tpy] of this._tpy) {
+          const L = term.length;
+          for (let i = 0; i + L <= n; i++) {
+            if (!HAN.test(text[i])) continue;
+            consider(i, i + L, text.slice(i, i + L), term, tpy);
+            // 口吃：第一个字重复（如“顶顶拓”）也认
+            if (i + L + 1 <= n && text[i] === text[i + 1]) consider(i, i + L + 1, text.slice(i + 1, i + L + 1), term, tpy);
+          }
+        }
+      }
+
+      // 冲突消解：自动 > 提示；记忆 > 拼音；长 > 短；置信度高 > 低
+      const rank = { case: 0, memory: 1, pinyin: 2 };
+      cands.sort((a, b) => (b.auto - a.auto) || (rank[a.kind] - rank[b.kind]) || ((b.e - b.s) - (a.e - a.s)) || (b.conf - a.conf) || (a.s - b.s));
+      const used = new Array(text.length).fill(false), chosen = [];
+      for (const c of cands) {
+        let free = true;
+        for (let k = c.s; k < c.e; k++) if (used[k]) { free = false; break; }
+        if (!free) continue;
+        for (let k = c.s; k < c.e; k++) used[k] = true;
+        chosen.push(c);
+      }
+      chosen.sort((a, b) => a.s - b.s);
+      return chosen;
+    }
+
+    apply(text, edits) {
+      let out = '', p = 0;
+      for (const ed of edits) { out += text.slice(p, ed.s) + ed.to; p = ed.e; }
+      return out + text.slice(p);
+    }
+
+    run(text) {
+      const edits = this.analyze(text);
+      const auto = edits.filter((e) => e.auto);
+      return { output: this.apply(text, auto), edits, auto, suggestions: edits.filter((e) => !e.auto) };
+    }
+  }
+
+  const api = { TermFixer, sylScore, matchLevel, splitSyl, STOP };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.TermFixerLib = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 存不了就算了 */ } },
+};
+const nm = (id) => (D && D.srcNames && D.srcNames[id]) || id;
+const PY = (t) => pinyinPro.pinyin(t, { toneType: 'none', type: 'array' });
+const claudeUse = (n) => (window.claude && window.claude.use) ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
+const sampleP = claudeUse('sample');
+const dictP = claudeUse('dictation');
+
+let D = null, COMMON = new Set(), BASE = null;
+let userTerms = store.get('tf.terms', []), userAliases = store.get('tf.alias', []), removed = store.get('tf.rm', []), rejected = store.get('tf.rej', []);
+const S = { si: 0, meeting: null, text: '', res: null, undone: new Set(), accepted: new Set(), ai: null, view: 'mark', custom: false };
+
+// ---------- 路由 ----------
+const VIEWS = ['demo', 'eval', 'terms'];
+function route() {
+  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'demo';
+  for (const n of VIEWS) $('#v-' + n).hidden = n !== v;
+  document.querySelectorAll('.tabs a').forEach((a) => a.setAttribute('aria-current', a.dataset.v === v ? 'page' : 'false'));
+}
+window.addEventListener('hashchange', route);
+route();
+
+// ---------- 引擎 ----------
+const glossary = () => { const rm = new Set(removed); return D.glossary.filter((t) => !rm.has(t.term)).concat(userTerms); };
+function aliasesFor(meeting) {
+  return D.memory.filter((m) => !meeting || m.src !== meeting).map((m) => ({ from: m.from, to: m.to, safe: m.safe, src: m.src, reason: m.reason }))
+    .concat(userAliases.map((a) => ({ ...a, src: 'you', hint: true })));
+}
+const makeFixer = () => new TermFixerLib.TermFixer({ pinyin: PY, common: COMMON, glossary: glossary(), aliases: aliasesFor(S.meeting), rejected });
+
+// ---------- 打分（与离线评测同一套）----------
+function alignMaps(a, b) {
+  const parts = Diff.diffChars(a, b), ops = []; let i = 0, j = 0;
+  for (let k = 0; k < parts.length; k++) {
+    const p = parts[k], L = p.value.length;
+    if (!p.added && !p.removed) { ops.push(['eq', i, i + L, j, j + L]); i += L; j += L; }
+    else if (p.removed) { const nx = parts[k + 1]; if (nx && nx.added) { ops.push(['rep', i, i + L, j, j + nx.value.length]); i += L; j += nx.value.length; k++; } else { ops.push(['del', i, i + L, j, j]); i += L; } }
+    else { ops.push(['ins', i, i, j, j + L]); j += L; }
+  }
+  const sm = new Array(a.length + 1), em = new Array(a.length + 1);
+  for (const [t, a1, a2, b1, b2] of ops) {
+    if (t === 'eq') for (let x = a1; x <= a2; x++) { sm[x] = b1 + (x - a1); em[x] = b1 + (x - a1); }
+    else if (t !== 'ins') { for (let x = a1; x < a2; x++) if (sm[x] === undefined) sm[x] = b1; for (let x = a1 + 1; x <= a2; x++) em[x] = b2; }
+  }
+  for (let x = 0; x <= a.length; x++) { if (sm[x] === undefined) sm[x] = x > 0 ? (em[x] ?? sm[x - 1]) : 0; if (em[x] === undefined) em[x] = sm[x]; }
+  return { sm, em };
+}
+const norm = (s) => s.toLowerCase().replace(/\s+/g, '');
+function score(gold, hyp) {
+  const { sm, em } = alignMaps(gold.toLowerCase(), hyp.toLowerCase());
+  const r = { total: 0, errors: 0, falsePos: 0 }, good = [];
+  for (const o of BASE.findTerms(gold)) {
+    r.total++;
+    const hs = sm[o.s], he = em[o.e], got = hyp.slice(hs, he);
+    if (norm(got) === norm(o.term)) good.push([hs, he]); else if (!/^[\s，。、？！,.?!呃嗯啊哦]*$/.test(got)) r.errors++;
+  }
+  const back = alignMaps(hyp.toLowerCase(), gold.toLowerCase());
+  for (const o of BASE.findTerms(hyp)) {
+    if (good.some(([a, b]) => o.s < b && o.e > a)) continue;
+    if (!norm(gold.slice(back.sm[o.s], back.em[o.e])).includes(norm(o.term))) r.falsePos++;
+  }
+  return r;
+}
+
+// ---------- 演示 ----------
+function tokens() {
+  const out = []; let p = 0; const t = S.text;
+  for (const e of S.res.edits) {
+    if (e.s > p) out.push({ t: 'plain', text: t.slice(p, e.s) });
+    const key = e.s + ':' + e.to;
+    if (e.kind === 'case') out.push({ t: 'plain', text: e.to });
+    else if (e.auto && !S.undone.has(key)) out.push({ t: 'fix', kind: e.kind, from: e.from, text: e.to, key });
+    else if (!e.auto && S.accepted.has(key)) out.push({ t: 'fix', kind: 'sug', from: e.from, text: e.to, key });
+    else if (!e.auto) out.push({ t: 'sus', text: e.from, to: e.to, key });
+    else out.push({ t: 'plain', text: e.from });
+    p = e.e;
+  }
+  if (p < t.length) out.push({ t: 'plain', text: t.slice(p) });
+  return out;
+}
+const corrected = () => tokens().map((x) => x.text).join('');
+const currentOut = () => (S.ai && S.ai.base === corrected()) ? S.ai.out : corrected();
+
+function run() {
+  S.res = makeFixer().run(S.text);
+  S.undone = new Set(); S.accepted = new Set(); S.ai = null;
+  $('#minutes').hidden = true;
+  render();
+}
+
+function markHTML() {
+  const tk = tokens();
+  if (!(S.ai && S.ai.base === corrected())) {
+    return tk.map((x) => x.t === 'plain' ? esc(x.text)
+      : x.t === 'fix' ? `<span class="mk k-${x.kind}"><del>${esc(x.from)}</del><ins>${esc(x.text)}</ins></span>`
+      : `<button type="button" class="sus" data-acc="${esc(x.key)}" title="点一下采纳">${esc(x.text)}<sup>${esc(x.to)}?</sup></button>`).join('');
+  }
+  // Claude 改动叠加在规则层结果上
+  const owner = []; tk.forEach((x, i) => { for (let k = 0; k < x.text.length; k++) owner.push(i); });
+  const pieces = []; let pos = 0;
+  for (const p of Diff.diffChars(S.ai.base, S.ai.out)) {
+    if (p.added) { pieces.push({ ins: true, text: p.value }); continue; }
+    for (let k = 0; k < p.value.length; k++) {
+      const ti = owner[pos + k], last = pieces[pieces.length - 1];
+      if (last && !last.ins && last.ti === ti && last.del === !!p.removed) last.text += p.value[k];
+      else pieces.push({ ti, del: !!p.removed, text: p.value[k] });
+    }
+    pos += p.value.length;
+  }
+  const shown = new Set();
+  return pieces.map((pc) => {
+    if (pc.ins) return `<ins class="ai">${esc(pc.text)}</ins>`;
+    if (pc.del) return `<del class="ai">${esc(pc.text)}</del>`;
+    const x = tk[pc.ti];
+    if (x.t === 'fix') { const head = shown.has(pc.ti) ? '' : `<del>${esc(x.from)}</del>`; shown.add(pc.ti); return `<span class="mk k-${x.kind}">${head}<ins>${esc(pc.text)}</ins></span>`; }
+    if (x.t === 'sus') return `<span class="sus">${esc(pc.text)}</span>`;
+    return esc(pc.text);
+  }).join('');
+}
+function goldHTML(g) {
+  let out = '', p = 0;
+  for (const o of BASE.findTerms(g)) { out += esc(g.slice(p, o.s)) + `<span class="gterm">${esc(g.slice(o.s, o.e))}</span>`; p = o.e; }
+  return out + esc(g.slice(p));
+}
+function tagFor(e) {
+  if (e.kind === 'pinyin') return e.auto ? ({ exact: '同音', fuzzy: '近音', near: '一个字声母不同' }[e.level] || '拼音近似') : (e.why || '同音词，需看上下文');
+  if (e.kind === 'memory') return e.src === 'you' ? (e.auto ? '你教的' : '你教的 · ' + (e.why || '需看上下文')) : '纠错记忆 · ' + (e.src === 'earlier' ? '示例记忆' : '学自' + nm(e.src));
+  return '';
+}
+function render() {
+  const smp = S.si >= 0 ? D.samples[S.si] : null;
+  $('#src-label').textContent = smp ? (smp.label || `${nm(smp.meeting)} · 段落 ${smp.keys[0]}–${smp.keys[smp.keys.length - 1]} · 原始自动转写`) : '自己输入 · 记忆用全部已学错写';
+  $('#vw-gold').hidden = !smp;
+  if (!smp && S.view === 'gold') S.view = 'mark';
+  for (const [id, v] of [['#vw-mark', 'mark'], ['#vw-clean', 'clean'], ['#vw-gold', 'gold']]) $(id).setAttribute('aria-pressed', String(S.view === v));
+  $('#editor').hidden = !S.custom;
+  const sheet = $('#sheet');
+  if (!S.text.trim()) sheet.innerHTML = '<span class="src">在上面粘贴一段转写，或点“口述”直接说。</span>';
+  else if (S.view === 'gold') sheet.innerHTML = goldHTML(smp.gold);
+  else if (S.view === 'clean') sheet.innerHTML = goldHTML(currentOut());
+  else sheet.innerHTML = markHTML();
+
+  const vis = S.res.edits.filter((e) => e.kind !== 'case');
+  const nAuto = vis.filter((e) => e.auto && !S.undone.has(e.s + ':' + e.to)).length + S.accepted.size;
+  $('#n-auto').textContent = nAuto;
+  $('#n-sus').textContent = vis.filter((e) => !e.auto && !S.accepted.has(e.s + ':' + e.to)).length;
+  $('#n-ai').textContent = S.ai ? Math.max(S.ai.regions || 0, S.ai.changes.length) : '–';
+  const items = vis.map((e) => {
+    const key = e.s + ':' + e.to;
+    if (e.auto) { const off = S.undone.has(key); return `<li class="k-${e.kind}${off ? ' off' : ''}"><span class="pair"><del>${esc(e.from)}</del> → <b>${esc(e.to)}</b></span><span class="tag">${esc(tagFor(e))}</span><button type="button" class="mini" data-undo="${esc(key)}">${off ? '恢复' : '撤销'}</button></li>`; }
+    const acc = S.accepted.has(key);
+    return `<li class="${acc ? 'k-sug' : 'k-sus'}"><span class="pair"><del>${esc(e.from)}</del> → <b>${esc(e.to)}</b>？</span><span class="tag">${esc(tagFor(e))}</span><button type="button" class="mini" data-acc="${esc(key)}">${acc ? '取消' : '采纳'}</button></li>`;
+  });
+  if (S.ai) for (const c of S.ai.changes) items.push(`<li class="k-ai"><span class="pair"><del>${esc(c.from || '')}</del> → <b>${esc(c.to || '')}</b></span><span class="tag">Claude · ${esc(c.why || '')}</span></li>`);
+  $('#edits').innerHTML = items.length ? items.join('') : '<li class="empty">规则层在这段没有把握的改动。剩下的（英文名被听成中文、错成常用词）可以请 Claude 看上下文。</li>';
+
+  const sc = $('#score');
+  if (smp) {
+    const a = score(smp.gold, S.text), b = score(smp.gold, corrected());
+    let h = `<span>标准稿里有 <b>${a.total}</b> 处术语</span><span>原始转写错 <b>${a.errors}</b> 处</span><span>规则层后错 <b>${b.errors}</b> 处${b.falsePos ? `，误改 <b>${b.falsePos}</b>` : ''}</span>`;
+    if (S.ai && S.ai.base === corrected()) { const c = score(smp.gold, S.ai.out); h += `<span style="color:var(--vio)">Claude 复核后错 <b>${c.errors}</b> 处${c.falsePos ? `，误改 <b>${c.falsePos}</b>` : ''}</span>`; }
+    sc.innerHTML = h; sc.hidden = false;
+  } else sc.hidden = true;
+}
+
+function selectSample(i) {
+  S.si = i; S.custom = i < 0; S.view = 'mark';
+  if (i >= 0) { S.text = D.samples[i].raw; S.meeting = D.samples[i].meeting; }
+  else { S.meeting = null; $('#src-text').value = S.text; }
+  document.querySelectorAll('#samples .chip').forEach((c) => c.setAttribute('aria-pressed', String(+c.dataset.i === i)));
+  $('#ai-msg').textContent = '';
+  run();
+}
+
+// ---------- Claude ----------
+function glossaryPrompt() { return glossary().map((t) => `${t.term}｜${t.cat}${t.note ? '｜' + t.note : ''}`).join('\n'); }
+function hintPrompt(list) { const xs = list.map((a) => `${a.from}→${a.to}`); return xs.length ? xs.join('；') : '（无）'; }
+const RULES = '只改语音识别听错的专有名词和术语，改成术语表里的标准写法；不要改语序，不要删口语、重复和语气词，不要润色，不要改标点。拿不准就不改。';
+// claude.ai 里用页面自带的 Claude；别处（如 GitHub Pages）用访客自己填的 API Key 直连 api.anthropic.com
+function parseJSON(t) {
+  const x = String(t).trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  try { return JSON.parse(x); } catch (e) {
+    const a = x.indexOf('{'), b = x.lastIndexOf('}');
+    if (a >= 0 && b > a) { try { return JSON.parse(x.slice(a, b + 1)); } catch (e2) { /* 落到下面 */ } }
+    throw { message: 'Claude 返回的不是可解析的 JSON，再试一次。' };
+  }
+}
+function apiSample() {
+  const k = store.get('tf.apikey', null);
+  if (!k || !k.key) return null;
+  const call = async (prompt, opts = {}) => {
+    const model = opts.modelTier === 'quick' ? (k.quick || 'claude-haiku-5-5') : (k.model || 'claude-sonnet-5-5');
+    let r;
+    try {
+      r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': k.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model, max_tokens: 8000, messages: [{ role: 'user', content: prompt }] }) });
+    } catch (e) { throw { message: '连不上 api.anthropic.com（网络或浏览器拦截）。' }; }
+    if (r.status === 429) throw { code: 'rate_limited' };
+    if (!r.ok) { let m = ''; try { m = (await r.json()).error.message; } catch (e) { /* 没有正文 */ } throw { message: `API 返回 ${r.status}${m ? '：' + m : ''}` }; }
+    const j = await r.json();
+    return { text: (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join(''), model };
+  };
+  const f = async (prompt, opts) => (await call(prompt, opts)).text;
+  f.json = async (prompt, opts) => parseJSON((await call(prompt + '\n\n只输出 JSON 本身，不要解释，不要代码块标记。', opts)).text);
+  f.via = k.model || 'claude-sonnet-5-5';
+  return f;
+}
+async function getSample() {
+  const s = await sampleP;
+  if (s) return s;
+  const a = apiSample();
+  if (a) return a;
+  $('#keybox').hidden = false; $('#keybox').open = true;
+  throw { code: 'need_key', message: '这里不在 claude.ai 里：请在“纠错演示”页右侧填 Anthropic API Key 后再试。' };
+}
+$('#keyform').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const key = $('#k-key').value.trim(), old = store.get('tf.apikey', {}) || {};
+  const v = { key: key || old.key || '', model: $('#k-model').value.trim(), quick: $('#k-quick').value.trim() };
+  if (!v.key) { $('#k-msg').textContent = '先填 Key。'; return; }
+  store.set('tf.apikey', v); $('#k-key').value = '';
+  $('#k-msg').textContent = '已保存在这台浏览器里。现在可以点上面的 Claude 按钮了。';
+});
+$('#k-clear').addEventListener('click', () => { store.set('tf.apikey', null); $('#k-msg').textContent = '已清除。'; });
+sampleP.then((s) => {
+  if (s) return;
+  $('#keybox').hidden = false;
+  const k = store.get('tf.apikey', null);
+  if (k) { $('#k-model').value = k.model || ''; $('#k-quick').value = k.quick || ''; $('#k-msg').textContent = 'Key 已保存在这台浏览器里。'; }
+});
+function errText(e) {
+  if (!e) return '出错了';
+  if (e.code === 'not_granted') return '你没有允许这个页面调用 Claude。';
+  if (e.code === 'rate_limited') return 'Claude 调用太频繁，稍等一会儿再试。';
+  if (e.code === 'need_key' && $('#v-demo').hidden) return '请先到“纠错演示”页右侧填 Anthropic API Key。';
+  return e.message || String(e);
+}
+$('#btn-ai').addEventListener('click', async () => {
+  const btn = $('#btn-ai'), msg = $('#ai-msg');
+  if (!S.text.trim()) return;
+  const base = corrected(), sus = tokens().filter((x) => x.t === 'sus');
+  const hints = aliasesFor(S.meeting);
+  const prompt = `你是会议语音转写的校对员。下面这段转写已经过规则层处理，可能还有语音识别听错的词。\n规则：${RULES}\n\n术语表（标准写法｜类别｜说明）：\n${glossaryPrompt()}\n\n以前会议里见过的错写（仅作线索，常用词要看上下文）：${hintPrompt(hints)}\n\n规则层拿不准的疑点：${sus.length ? sus.map((x) => `「${x.text}」可能是「${x.to}」`).join('；') : '（无）'}\n\n待校对文本：\n<<<\n${base}\n>>>\n\n只输出 JSON：{"text":"改好的全文","changes":[{"from":"原文片段","to":"改成","why":"不超过15字的理由"}]}`;
+  btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Claude 正在看上下文……';
+  try {
+    const s = await getSample();
+    const v = await s.json(prompt, { modelTier: 'default' });
+    if (!v || typeof v.text !== 'string') throw { message: 'Claude 没有返回可用的结果，再试一次。' };
+    let regions = 0, prev = false;
+    for (const p of Diff.diffChars(base, v.text)) { const ch = p.added || p.removed; if (ch && !prev) regions++; prev = ch; }
+    S.ai = { base, out: v.text, regions, changes: Array.isArray(v.changes) ? v.changes.filter((c) => c && c.from !== c.to).slice(0, 40) : [] };
+    const nAi = Math.max(regions, S.ai.changes.length);
+    msg.textContent = nAi ? `Claude 改了 ${nAi} 处，紫色标出。` : 'Claude 看过了，没有要改的。';
+    if (S.ai.changes.length) msg.innerHTML = esc(msg.textContent) + ' <button type="button" class="mini" id="learn-ai">记住这些改动</button>';
+    render();
+  } catch (e) { msg.className = 'msg err'; msg.textContent = errText(e); }
+  btn.disabled = false;
+});
+$('#ai-msg').addEventListener('click', (ev) => {
+  if (ev.target.id !== 'learn-ai' || !S.ai) return;
+  const f = makeFixer(); let ok = 0, hint = 0;
+  for (const c of S.ai.changes) {
+    const v = c.from && c.to ? f.vetAlias(String(c.from), String(c.to), '') : null;
+    if (!v || userAliases.some((a) => a.from === v.from && a.to === v.to)) continue;
+    userAliases.push({ from: v.from, to: v.to, safe: v.safe, reason: v.reason }); v.safe ? ok++ : hint++;
+  }
+  store.set('tf.alias', userAliases);
+  $('#ai-msg').textContent = `记住了 ${ok} 条自动改${hint ? `，${hint} 条是常用词，只作疑点提示` : ''}。`;
+  renderTerms();
+});
+
+function markTerms(text, bad) {
+  const f = makeFixer(); const occ = f.findTerms(text).map((o) => ({ ...o, cls: 'okterm' }));
+  for (const b of bad) { let i = text.indexOf(b); while (i !== -1) { if (!occ.some((o) => i < o.e && i + b.length > o.s)) occ.push({ s: i, e: i + b.length, cls: 'badterm' }); i = text.indexOf(b, i + 1); } }
+  occ.sort((a, b) => a.s - b.s); let out = '', p = 0;
+  for (const o of occ) { if (o.s < p) continue; out += esc(text.slice(p, o.s)) + `<span class="${o.cls}">${esc(text.slice(o.s, o.e))}</span>`; p = o.e; }
+  return out + esc(text.slice(p));
+}
+function minutesHTML(title, v, bad) {
+  if (!v || v.error) return `<h3>${esc(title)}</h3><p class="msg err">${esc(v ? v.error : '没有结果')}</p>`;
+  const todos = Array.isArray(v.todos) ? v.todos : [];
+  return `<h3>${esc(title)}</h3><p>${markTerms(String(v.summary || ''), bad)}</p><ol>${todos.map((t) => `<li><b>${markTerms(String(t.who || '未明确'), bad)}</b>：${markTerms(String(t.what || ''), bad)}</li>`).join('') || '<li>没有提取到待办</li>'}</ol>`;
+}
+$('#btn-min').addEventListener('click', async () => {
+  const btn = $('#btn-min'), msg = $('#ai-msg');
+  if (!S.text.trim()) return;
+  const ask = (t) => `下面是一段会议转写。请写简短纪要，只输出 JSON：{"summary":"不超过60字的概要","todos":[{"who":"负责人，没提到就写“未明确”","what":"要做的事"}]}\n转写：\n<<<\n${t}\n>>>`;
+  btn.disabled = true; msg.className = 'msg'; msg.textContent = '正在用两份稿子各生成一次纪要……';
+  try {
+    const s = await getSample();
+    const [a, b] = await Promise.allSettled([s.json(ask(S.text), { modelTier: 'quick' }), s.json(ask(currentOut()), { modelTier: 'quick' })]);
+    const bad = [...new Set(S.res.edits.filter((e) => e.kind !== 'case').map((e) => e.from).concat(S.ai ? S.ai.changes.map((c) => String(c.from || '')) : []).filter((x) => x.length >= 2))];
+    $('#m-raw').innerHTML = minutesHTML('用原始转写', a.status === 'fulfilled' ? a.value : { error: errText(a.reason) }, bad);
+    $('#m-fix').innerHTML = minutesHTML('用纠错后的转写', b.status === 'fulfilled' ? b.value : { error: errText(b.reason) }, bad);
+    $('#minutes').hidden = false; msg.textContent = '纪要在页面下方。';
+    $('#minutes').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) { msg.className = 'msg err'; msg.textContent = errText(e); }
+  btn.disabled = false;
+});
+
+// ---------- 交互 ----------
+document.addEventListener('click', (ev) => {
+  const u = ev.target.closest('[data-undo]'), a = ev.target.closest('[data-acc]');
+  if (u) { const k = u.dataset.undo; S.undone.has(k) ? S.undone.delete(k) : S.undone.add(k); render(); }
+  if (a) { const k = a.dataset.acc; S.accepted.has(k) ? S.accepted.delete(k) : S.accepted.add(k); render(); }
+});
+for (const [id, v] of [['#vw-mark', 'mark'], ['#vw-clean', 'clean'], ['#vw-gold', 'gold']]) $(id).addEventListener('click', () => { S.view = v; render(); });
+let tmr = 0;
+$('#src-text').addEventListener('input', (ev) => { S.text = ev.target.value; clearTimeout(tmr); tmr = setTimeout(run, 250); });
+$('#sheet').addEventListener('mouseup', () => {
+  const sel = String(window.getSelection ? window.getSelection() : '').trim();
+  if (sel && sel.length <= 12) { $('#t-from').value = sel; $('#t-to').focus(); }
+});
+$('#teach').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const from = $('#t-from').value.trim(), to = $('#t-to').value.trim(), msg = $('#t-msg');
+  if (!from || !to) { msg.textContent = '两格都要填。'; return; }
+  if (!glossary().some((t) => t.term === to)) { userTerms.push({ term: to, cat: '自定义', fuzzy: /^[一-鿿]{2,5}$/.test(to), note: '你加的' }); store.set('tf.terms', userTerms); }
+  const v = makeFixer().vetAlias(from, to, '');
+  if (!v) { msg.textContent = '这两个写法一样，不用记。'; return; }
+  userAliases = userAliases.filter((a) => !(a.from === v.from && a.to === v.to)).concat([{ from: v.from, to: v.to, safe: v.safe, reason: v.reason }]);
+  store.set('tf.alias', userAliases);
+  msg.textContent = v.safe ? `记住了：「${v.from}」以后自动改成「${to}」。` : `记住了，但${v.reason}，以后只标成疑点。`;
+  $('#t-from').value = ''; $('#t-to').value = '';
+  run(); renderTerms();
+});
+
+// ---------- 口述 ----------
+let dict = null, listening = false;
+dictP.then((d) => {
+  if (!d) return;
+  dict = d; $('#mic').hidden = false;
+  d.onPartial(({ text }) => { $('#partial').textContent = text; });
+  d.onFinal(({ text }) => { S.text = (S.text ? S.text.replace(/\s*$/, '') : '') + text; $('#src-text').value = S.text; $('#partial').textContent = ''; run(); });
+  d.onState(({ state }) => { listening = state === 'listening'; $('#mic').setAttribute('aria-pressed', String(listening)); $('#mic span').textContent = listening ? '停止' : '口述'; });
+});
+$('#mic').addEventListener('click', () => {
+  if (!dict) return;
+  if (listening) { dict.stop(); return; }
+  dict.start().catch((e) => { $('#partial').textContent = e && e.code === 'not_granted' ? '没有麦克风权限，可以直接粘贴文字。' : '口述没有启动成功。'; });
+});
+
+// ---------- 评测页 ----------
+function renderEval() {
+  const ms = D.meetings, max = Math.max(...ms.map((m) => m.raw.errors)) * 1.08;
+  const pc = (v) => (v / max * 100).toFixed(2) + '%';
+  const ticks = [0, 10, 20, 30, 40, 50].filter((t) => t <= max);
+  $('#dumb').innerHTML = `<div class="drow axis"><div class="lab"></div><div class="track">${ticks.map((t) => `<span style="left:${pc(t)}">${t}</span>`).join('')}</div><div class="vals">原始 → 规则 → 同步</div></div>` +
+    ms.map((m) => `<div class="drow"><div class="lab">${esc(m.name)}<small>${esc(m.date)} · ${m.raw.total} 处术语</small></div><div class="track"><span class="bar" style="left:${pc(m.l3.errors)};width:calc(${pc(m.raw.errors)} - ${pc(m.l3.errors)})"></span><span class="dot d0" style="left:${pc(m.raw.errors)}"></span><span class="dot d1" style="left:${pc(m.l1.errors)}"></span><span class="dot d3" style="left:${pc(m.l3.errors)}"></span></div><div class="vals">${m.raw.errors} <i>→</i> ${m.l1.errors} <i>→</i> ${m.l3.errors}</div></div>`).join('');
+  const T = D.totals;
+  const acc = (t, e) => (100 * (t - e) / t).toFixed(1) + '%';
+  $('#ev-table').innerHTML = `<thead><tr><th>会议</th><th>术语出现</th><th>原始转写错</th><th>规则层后</th><th>＋跨会议记忆</th><th>＋人工改一次全场同步</th><th>误改（最终）</th><th>人工操作：原始 → 最终</th></tr></thead><tbody>` +
+    ms.map((m) => `<tr><td>${esc(m.name)}</td><td class="num">${m.raw.total}</td><td class="num">${m.raw.errors}</td><td class="num">${m.l1.errors}</td><td class="num">${m.l2.errors}</td><td class="num">${m.l3.errors}</td><td class="num">${m.l3.falsePos}</td><td class="num">${m.manual.raw} → ${m.manual.l3}</td></tr>`).join('') +
+    `</tbody><tfoot><tr><td>合计（术语准确率）</td><td class="num">${T.raw.total}</td><td class="num">${T.raw.errors}（${acc(T.raw.total, T.raw.errors)}）</td><td class="num">${T.l1.errors}（${acc(T.l1.total, T.l1.errors)}）</td><td class="num">${T.l2.errors}</td><td class="num">${T.l3.errors}（${acc(T.l3.total, T.l3.errors)}）</td><td class="num">${T.l3.falsePos}</td><td class="num">${T.raw.manual} → ${T.l3.manual}</td></tr></tfoot>`;
+  const extra = ms.filter((m) => m.l3.falsePos > m.l2.falsePos).map((m) => `${m.name}多出 ${m.l3.falsePos - m.l2.falsePos} 处`);
+  $('#ev-foot').textContent = `误改列里有 ${T.raw.falsePos} 处在原始转写里就被判了（校对稿改写了句子，对不齐），规则层没有新增${extra.length ? '；“人工改一次全场同步”时自动套用的记忆在' + extra.join('、') + '误改' : ''}。人工操作＝还要手改的错 ＋ 要撤回的误改。`;
+  $('#fixed').innerHTML = D.fixed.map((f) => f.agg ? `<span class="agg">${esc(f.label)} · ${f.variants} 种错写<small>×${f.n}</small></span>` : `<span><del>${esc(f.got)}</del> → <b>${esc(f.term)}</b><small>×${f.n}</small></span>`).join('');
+  const total = Object.values(D.missed).reduce((a, c) => a + c.count, 0);
+  const order = ['英文名被识别成别的字', '错成了常用词，要靠上下文', '读音差得远/其他', '标准稿改写造成的对齐误差'];
+  $('#cats').innerHTML = order.filter((k) => D.missed[k]).map((k) => { const c = D.missed[k]; return `<div class="cat"><div class="ct"><span>${esc(k)}</span><b>${c.count}</b></div><div class="meter${k.startsWith('标准稿') ? ' gray' : ''}"><i style="width:${(100 * c.count / total).toFixed(1)}%"></i></div><div class="eg">${c.items.slice(0, 6).map((x) => `<del>${esc(x.got)}</del>→${esc(x.term)}`).join('　')}${D.public && c.items.length < 6 ? '　等（客户、供应商和人名的例子不公开）' : ''}</div></div>`; }).join('');
+  renderLive(store.get('tf.live.v1', null));
+}
+
+function renderLive(r) {
+  const box = $('#live-res'), sub = D.subset;
+  const h = sub.hard, c = sub.control;
+  let html = `<div><b class="num">${h.raw.errors} <i>→</i> ${h.l2.errors}</b>难例集：原始 → 规则层后（${h.raw.total} 处术语）</div>`;
+  if (r) {
+    html += `<div style="background:var(--viobg)"><b class="num" style="color:var(--vio)">${r.hard.errors}</b>Claude 复核后还错</div><div><b class="num">${r.hard.falsePos - r.base.hard.falsePos >= 0 ? '+' : ''}${r.hard.falsePos - r.base.hard.falsePos}</b>Claude 在难例里新增的误改</div><div><b class="num">${r.control.errors + r.control.falsePos}</b>对照组 ${c.n} 段（${c.raw.total} 处术语）里被改错的</div><div><b class="num">${r.calls}</b>次调用 · ${Math.round(r.ms / 1000)} 秒 · ${esc(r.when)}</div>`;
+    $('#flow-ai').textContent = String(r.base.hard.errors - r.hard.errors);
+    if (D.public) $('#live-row').hidden = false;
+    $('#live-msg').textContent = D.public ? `在内部真实数据上跑的一次结果${r.via ? '（' + r.via + '）' : ''}。` : r.repo ? `仓库里保存的一次结果${r.via ? '（' + r.via + '）' : ''}。点按钮可以在你的浏览器里重跑。` : '上次在这个浏览器里跑的结果。再点会重跑。';
+  } else if (D.public) html += `<div><b class="num">待补</b>Claude 复核后还错（在内部真实数据上跑完后补上）</div><div><b class="num">${c.n}</b>段对照组，用来查 Claude 会不会改错</div>`;
+  else html += `<div><b class="num">?</b>Claude 复核后还错（点上面的按钮现场跑）</div><div><b class="num">${c.n}</b>段对照组，用来查 Claude 会不会改错</div>`;
+  box.innerHTML = html;
+}
+
+$('#btn-live').addEventListener('click', async () => {
+  const btn = $('#btn-live'), msg = $('#live-msg'), bar = $('#live-prog');
+  const segs = D.hard.map((h, i) => ({ ...h, id: 'h' + i, set: 'hard' })).concat(D.control.map((h, i) => ({ ...h, id: 'c' + i, set: 'control' })));
+  const byM = {}; for (const s of segs) (byM[s.m] = byM[s.m] || []).push(s);
+  const batches = []; for (const [m, arr] of Object.entries(byM)) for (let i = 0; i < arr.length; i += 14) batches.push({ m, items: arr.slice(i, i + 14) });
+  btn.disabled = true; msg.textContent = '准备调用 Claude……'; bar.style.width = '2%';
+  const out = {}; const t0 = Date.now(); let calls = 0;
+  try {
+    const s = await getSample();
+    const g = D.glossary.map((t) => `${t.term}｜${t.cat}${t.note ? '｜' + t.note : ''}`).join('\n');
+    for (let bi = 0; bi < batches.length; bi++) {
+      const b = batches[bi];
+      msg.textContent = `第 ${bi + 1}/${batches.length} 批 · ${nm(b.m)}`;
+      const prompt = `你是会议语音转写的校对员。下面是同一场会议里的若干段转写，已经过规则层处理，可能还有语音识别听错的词。\n规则：${RULES}\n\n术语表（标准写法｜类别｜说明）：\n${g}\n\n以前会议里见过的错写（仅作线索）：${hintPrompt(D.memBefore[b.m] || [])}\n\n段落：\n${JSON.stringify(b.items.map((x) => ({ id: x.id, text: x.l2 })))}\n\n只输出 JSON：{"segments":[{"id":"段落 id","text":"改好的这一段"}]}，每段都要返回，没改就原样返回。`;
+      calls++;
+      const v = await s.json(prompt, { modelTier: 'default' });
+      for (const x of (v && Array.isArray(v.segments) ? v.segments : [])) if (x && typeof x.text === 'string') out[x.id] = x.text;
+      bar.style.width = ((bi + 1) / batches.length * 100).toFixed(0) + '%';
+    }
+    const acc = () => ({ total: 0, errors: 0, falsePos: 0 });
+    const R = { hard: acc(), control: acc(), base: { hard: acc(), control: acc() } };
+    for (const x of segs) {
+      const a = score(x.gold, out[x.id] ?? x.l2), b = score(x.gold, x.l2);
+      for (const k of ['total', 'errors', 'falsePos']) { R[x.set][k] += a[k]; R.base[x.set][k] += b[k]; }
+    }
+    R.calls = calls; R.ms = Date.now() - t0; R.when = new Date().toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    R.missing = segs.filter((x) => !(x.id in out)).length;
+    R.via = s.via || 'claude.ai';
+    store.set('tf.live.v1', R); renderLive(R);
+    $('#live-dl').hidden = false;
+    msg.textContent = R.missing ? `完成，${R.missing} 段 Claude 没返回，按规则层结果计。` : '完成。';
+  } catch (e) { msg.textContent = errText(e); }
+  btn.disabled = false;
+});
+
+const dlP = claudeUse('downloads');
+$('#live-dl').addEventListener('click', async () => {
+  const r = store.get('tf.live.v1', null); if (!r) return;
+  const txt = JSON.stringify({ ...r, repo: undefined }, null, 1);
+  if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+  const dl = await dlP;
+  try {
+    if (dl) await dl.save({ filename: 'claude_eval.json', data: txt });
+    else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = 'claude_eval.json';
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+    $('#live-msg').textContent = '已保存 claude_eval.json（也复制到了剪贴板）。放进 GitHub 仓库根目录，所有访客都能看到这组数字。';
+  } catch (e) { $('#live-msg').textContent = '没能保存文件，结果已复制到剪贴板：新建 claude_eval.json 粘贴进去即可。'; }
+});
+
+// ---------- 术语表页 ----------
+function renderTerms() {
+  const rm = new Set(removed);
+  const rows = D.glossary.map((t) => ({ ...t, mine: false, off: rm.has(t.term) })).concat(userTerms.map((t) => ({ ...t, mine: true })));
+  $('#gl').innerHTML = `<thead><tr><th>术语</th><th>类别</th><th>近音</th><th>说明</th><th></th></tr></thead><tbody>${rows.map((t) => `<tr${t.off ? ' style="opacity:.45"' : ''}><td><b>${esc(t.term)}</b></td><td>${esc(t.cat)}</td><td>${t.fuzzy ? '<span class="fz">✓</span>' : ''}</td><td>${esc(t.note || '')}</td><td><button type="button" class="mini" data-term="${esc(t.term)}" data-mine="${t.mine ? 1 : 0}">${t.mine ? '删除' : t.off ? '启用' : '停用'}</button></td></tr>`).join('')}</tbody>`;
+  const mem = D.memory.map((m) => ({ ...m, mine: false })).concat(userAliases.map((a) => ({ ...a, src: 'you', mine: true })));
+  $('#mem').innerHTML = mem.map((m) => `<li class="${m.safe ? '' : 'unsafe'}"><span><del>${esc(m.from)}</del> → <b>${esc(m.to)}</b></span><small>${m.mine ? '你教的' : m.src === 'earlier' ? '示例记忆（虚构）' : '学自' + esc(nm(m.src))}${m.safe ? ' · 自动改' : ' · 只作线索：' + esc(m.reason || '')}</small>${m.mine ? `<button type="button" class="mini" data-alias="${esc(m.from + '→' + m.to)}">删除</button>` : ''}</li>`).join('');
+  $('#term-list').innerHTML = glossary().map((t) => `<option value="${esc(t.term)}"></option>`).join('');
+}
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('[data-term]'), a = ev.target.closest('[data-alias]');
+  if (t) {
+    const term = t.dataset.term;
+    if (t.dataset.mine === '1') { userTerms = userTerms.filter((x) => x.term !== term); store.set('tf.terms', userTerms); }
+    else { removed = removed.includes(term) ? removed.filter((x) => x !== term) : removed.concat([term]); store.set('tf.rm', removed); }
+    renderTerms(); run();
+  }
+  if (a) { userAliases = userAliases.filter((x) => x.from + '→' + x.to !== a.dataset.alias); store.set('tf.alias', userAliases); renderTerms(); run(); }
+});
+$('#addterm').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const term = $('#nt-term').value.trim(); if (!term) return;
+  if (!glossary().some((t) => t.term === term)) {
+    const cat = $('#nt-cat').value;
+    userTerms.push({ term, cat, fuzzy: cat !== '业务与技术词' && /^[一-鿿]{2,5}$/.test(term), note: '你加的' });
+    store.set('tf.terms', userTerms);
+  }
+  $('#nt-term').value = ''; renderTerms(); run();
+});
+$('#copy-json').addEventListener('click', () => {
+  const txt = JSON.stringify({ glossary: glossary(), memory: D.memory.concat(userAliases) }, null, 1);
+  navigator.clipboard.writeText(txt).then(() => { $('#tools-msg').textContent = '已复制。'; }, () => { $('#tools-msg').textContent = '浏览器不让复制。'; });
+});
+$('#reset').addEventListener('click', () => {
+  userTerms = []; userAliases = []; removed = []; rejected = [];
+  for (const k of ['tf.terms', 'tf.alias', 'tf.rm', 'tf.rej']) store.set(k, k === 'tf.rm' || k === 'tf.rej' ? [] : []);
+  $('#tools-msg').textContent = '已恢复默认术语表和记忆。'; renderTerms(); run();
+});
+
+// ---------- 启动 ----------
+$('#sheet').innerHTML = '<span class="src">正在加载术语表和样例……</span>';
+Promise.all([fetch('data.json').then((r) => r.json()), fetch('common.txt').then((r) => r.text())]).then(([d, c]) => {
+  D = d; COMMON = new Set(c.split('|'));
+  BASE = new TermFixerLib.TermFixer({ pinyin: PY, common: COMMON, glossary: D.glossary });
+  $('#samples').innerHTML = D.samples.map((s, i) => `<button type="button" class="chip" data-i="${i}" aria-pressed="false">${esc(s.chip || (nm(s.meeting) + ' ' + (D.samples.filter((x, j) => x.meeting === s.meeting && j < i).length + 1)))}</button>`).join('') + '<button type="button" class="chip" data-i="-1" aria-pressed="false">自己输入 / 口述</button>';
+  $('#samples').addEventListener('click', (ev) => { const c = ev.target.closest('.chip'); if (c) selectSample(+c.dataset.i); });
+  if (D.public) $('#btn-live').hidden = true;
+  renderTerms(); renderEval(); selectSample(0);
+  if (!store.get('tf.live.v1', null)) fetch('claude_eval.json').then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.hard && j.base) renderLive({ ...j, repo: true }); }).catch(() => {});
+}).catch((e) => { $('#sheet').innerHTML = '<span class="msg err">数据没加载出来：' + esc(e.message || e) + '</span>'; });
+}
+</script>
+</body>
+</html>
