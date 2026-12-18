@@ -131,7 +131,7 @@ del.ai{color:var(--vio);text-decoration-color:var(--vio);font-size:.82em}
       <div class="editor" id="editor" hidden>
         <label for="src-text" class="src">粘贴或口述一段转写（会按术语表实时批改）</label>
         <textarea id="src-text" placeholder="例如：我们下周去衡岳驻场，跟宋晨对一下顶拓的接口……"></textarea>
-        <div class="row"><button type="button" class="btn ghost mic" id="mic" hidden aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>口述</span></button><span class="partial" id="partial"></span></div>
+        <div class="row"><button type="button" class="btn ghost mic" id="mic" hidden aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>口述</span></button><button class="btn ghost" type="button" id="newMeeting">新会议</button><span class="partial" id="partial"></span></div>
       </div>
       <div class="sheet" id="sheet" aria-live="polite"></div>
       <div class="score" id="score" hidden></div>
@@ -352,7 +352,7 @@ td.num{font-family:Figtree,sans-serif}
   <div class="tgrid">
     <div>
       <h2>术语表</h2>
-      <p class="d">“近音”列打勾的词会做拼音近似匹配。你在这里加的词只存在你自己的浏览器里。</p>
+      <p class="d">“近音”列打勾的词会做拼音近似匹配。这里手动添加的词在当前标签页跨组共用。演示页教的错写仅用于本组。</p>
       <form class="addterm" id="addterm" autocomplete="off">
         <input id="nt-term" placeholder="新术语，如：周明远" aria-label="新术语" required>
         <select id="nt-cat" aria-label="类别"><option>客户与合作方</option><option>产品</option><option>人名</option><option>业务与技术词</option></select>
@@ -364,7 +364,7 @@ td.num{font-family:Figtree,sans-serif}
       <h2>纠错记忆</h2>
       <p class="d">从已校对的会议里自动学到的“错写→标准写法”，加上你在演示页教的。黄色是常用词，只作线索、不自动改。</p>
       <ul class="mem" id="mem"></ul>
-      <div class="tools"><button type="button" class="btn ghost" id="copy-json">复制术语表和记忆（JSON）</button><button type="button" class="btn ghost" id="reset">恢复默认</button></div>
+      <div class="tools"><button type="button" class="btn ghost" id="copy-json">复制术语表与本组记忆（JSON）</button><button type="button" class="btn ghost" id="reset">恢复默认</button></div>
       <p class="msg" id="tools-msg"></p>
     </div>
   </div>
@@ -705,6 +705,7 @@ const corrected = () => tokens().map((x) => x.text).join('');
 const currentOut = () => (S.ai && S.ai.base === corrected()) ? S.ai.out : corrected();
 
 function run() {
+  clearTimeout(tmr);tmr=0;
   S.res = makeFixer().run(S.text);
   S.undone = new Set(); S.accepted = new Set(); S.ai = null;
   $('#minutes').hidden = true;
@@ -753,7 +754,7 @@ function tagFor(e) {
 function render() {
   $('#minutes').hidden=true;
   const smp = S.si >= 0 ? D.samples[S.si] : null;
-  $('#src-label').textContent = smp ? (smp.label || `${nm(smp.meeting)} · 段落 ${smp.keys[0]}–${smp.keys[smp.keys.length - 1]} · 原始自动转写`) : '自己输入 · 本次会话内独立记忆';
+  $('#src-label').textContent = smp ? (smp.label || `${nm(smp.meeting)} · 段落 ${smp.keys[0]}–${smp.keys[smp.keys.length - 1]} · 原始自动转写`) : '自己输入 · 切换会议请点「新会议」，清空本稿和本组记忆';
   $('#vw-gold').hidden = !smp;
   if (!smp && S.view === 'gold') S.view = 'mark';
   for (const [id, v] of [['#vw-mark', 'mark'], ['#vw-clean', 'clean'], ['#vw-gold', 'gold']]) $(id).setAttribute('aria-pressed', String(S.view === v));
@@ -787,20 +788,34 @@ function render() {
   } else sc.hidden = true;
 }
 
+function forgetBatch(scope) {
+  userAliases=userAliases.filter(a=>a.scope!==scope);
+  store.set('tf.alias',userAliases);
+  $('#t-from').value=$('#t-to').value=$('#t-msg').textContent='';
+}
 function selectSample(i) {
+  if(listening)dict.stop();
+  clearTimeout(tmr);
+  if((i<0)!==S.custom)forgetBatch('-1');
+  $('#t-from').value=$('#t-to').value=$('#t-msg').textContent='';
   S.si = i; S.custom = i < 0; S.view = 'mark';
   if (i >= 0) { S.text = D.samples[i].raw; S.meeting = D.samples[i].meeting; }
   else { S.meeting = null; $('#src-text').value = S.text; }
   document.querySelectorAll('#samples .chip').forEach((c) => c.setAttribute('aria-pressed', String(+c.dataset.i === i)));
   $('#ai-msg').textContent = '';
-  run();
+  run(); renderTerms();
 }
 
 try{localStorage.removeItem('tf.apikey')}catch{}
 $('#btn-ai').onclick=()=>{location.hash='eval';route();$('#experiments').scrollIntoView()}
-$('#btn-min').onclick=()=>reviewMinutes($('#minutes'),currentOut())
+$('#btn-min').onclick=()=>{if(tmr){clearTimeout(tmr);tmr=0;if(S.custom)run()}reviewMinutes($('#minutes'),currentOut())}
 $('#undoAll').onclick=()=>{S.undone=new Set(S.res.edits.map(e=>e.s+':'+e.to));S.accepted.clear();render()}
-$('#clearBatch').onclick=()=>{userAliases=userAliases.filter(a=>a.scope!==String(S.si));store.set('tf.alias',userAliases);run();renderTerms()}
+$('#clearBatch').onclick=()=>{forgetBatch(String(S.si));run();renderTerms()}
+$('#newMeeting').onclick=()=>{
+  if(listening){$('#partial').textContent='请先停止口述。';return}
+  if(S.text.trim()&&!confirm('清空当前输入和本组纠错记忆，开始新会议？'))return
+  forgetBatch('-1'); S.text=''; selectSample(-1); $('#src-text').focus()
+}
 // ---------- 交互 ----------
 document.addEventListener('click', (ev) => {
   const u = ev.target.closest('[data-undo]'), a = ev.target.closest('[data-acc]');
@@ -809,7 +824,13 @@ document.addEventListener('click', (ev) => {
 });
 for (const [id, v] of [['#vw-mark', 'mark'], ['#vw-clean', 'clean'], ['#vw-gold', 'gold']]) $(id).addEventListener('click', () => { S.view = v; render(); });
 let tmr = 0;
-$('#src-text').addEventListener('input', (ev) => { S.text = ev.target.value; clearTimeout(tmr); tmr = setTimeout(run, 250); });
+$('#src-text').addEventListener('paste', (ev)=>{
+  const t=ev.target;
+  if(t.value && t.selectionStart===0 && t.selectionEnd===t.value.length && ev.clipboardData?.getData('text')) {forgetBatch('-1');renderTerms()}
+});
+$('#src-text').addEventListener('input', (ev) => { const next=ev.target.value;
+  if(!next) {forgetBatch('-1');renderTerms()}
+  S.text=next; $('#minutes').hidden=true;clearTimeout(tmr);tmr=setTimeout(()=>{tmr=0;run()},250); });
 $('#sheet').addEventListener('mouseup', () => {
   const sel = String(window.getSelection ? window.getSelection() : '').trim();
   if (sel && sel.length <= 12) { $('#t-from').value = sel; $('#t-to').focus(); }
@@ -818,7 +839,7 @@ $('#teach').addEventListener('submit', (ev) => {
   ev.preventDefault();
   const from = $('#t-from').value.trim(), to = $('#t-to').value.trim(), msg = $('#t-msg');
   if (!from || !to) { msg.textContent = '两格都要填。'; return; }
-  if (!glossary().some((t) => t.term === to)) { userTerms.push({ term: to, cat: '自定义', fuzzy: /^[一-鿿]{2,5}$/.test(to), note: '你加的' }); store.set('tf.terms', userTerms); }
+  // 学到的别名仅用于本组，避免自动写入跨会议通用词表。
   const v = makeFixer().vetAlias(from, to, '');
   if (!v) { msg.textContent = '这两个写法一样，不用记。'; return; }
   userAliases = userAliases.filter((a) => a.scope!==String(S.si)||!(a.from === v.from && a.to === v.to)).concat([{ scope:String(S.si), from: v.from, to: v.to, safe: v.safe, reason: v.reason }]);
@@ -834,7 +855,7 @@ dictP.then((d) => {
   if (!d) return;
   dict = d; $('#mic').hidden = false;
   d.onPartial(({ text }) => { $('#partial').textContent = text; });
-  d.onFinal(({ text }) => { S.text = (S.text ? S.text.replace(/\s*$/, '') : '') + text; $('#src-text').value = S.text; $('#partial').textContent = ''; run(); });
+  d.onFinal(({ text }) => { if(!S.custom)return; S.text = (S.text ? S.text.replace(/\s*$/, '') : '') + text; $('#src-text').value = S.text; $('#partial').textContent = ''; run(); });
   d.onState(({ state }) => { listening = state === 'listening'; $('#mic').setAttribute('aria-pressed', String(listening)); $('#mic span').textContent = listening ? '停止' : '口述'; });
 });
 $('#mic').addEventListener('click', () => {
@@ -869,7 +890,7 @@ function renderTerms() {
   const rows = D.glossary.map((t) => ({ ...t, mine: false, off: rm.has(t.term) })).concat(userTerms.map((t) => ({ ...t, mine: true })));
   $('#gl').innerHTML = `<thead><tr><th>术语</th><th>类别</th><th>近音</th><th>说明</th><th></th></tr></thead><tbody>${rows.map((t) => `<tr${t.off ? ' style="opacity:.45"' : ''}><td><b>${esc(t.term)}</b></td><td>${esc(t.cat)}</td><td>${t.fuzzy ? '<span class="fz">✓</span>' : ''}</td><td>${esc(t.note || '')}</td><td><button type="button" class="mini" data-term="${esc(t.term)}" data-mine="${t.mine ? 1 : 0}">${t.mine ? '删除' : t.off ? '启用' : '停用'}</button></td></tr>`).join('')}</tbody>`;
   const mem = D.memory.map((m) => ({ ...m, mine: false })).concat(userAliases.filter(a=>a.scope===String(S.si)).map((a) => ({ ...a, src: 'you', mine: true })));
-  $('#mem').innerHTML = mem.map((m) => `<li class="${m.safe ? '' : 'unsafe'}"><span><del>${esc(m.from)}</del> → <b>${esc(m.to)}</b></span><small>${m.mine ? '你教的' : m.src === 'earlier' ? '示例记忆（虚构）' : '学自' + esc(nm(m.src))}${m.safe ? ' · 自动改' : ' · 只作线索：' + esc(m.reason || '')}</small>${m.mine ? `<button type="button" class="mini" data-alias="${esc(m.from + '→' + m.to)}">删除</button>` : ''}</li>`).join('');
+  $('#mem').innerHTML = mem.map((m) => `<li class="${m.safe ? '' : 'unsafe'}"><span><del>${esc(m.from)}</del> → <b>${esc(m.to)}</b></span><small>${m.mine ? '你教的' : m.src === 'earlier' ? '示例记忆（虚构）' : '学自' + esc(nm(m.src))}${m.safe && m.mine ? ' · 本组自动改' : ' · 只作线索：' + esc(m.reason || '')}</small>${m.mine ? `<button type="button" class="mini" data-alias="${esc(m.from + '→' + m.to)}">删除</button>` : ''}</li>`).join('');
   $('#term-list').innerHTML = glossary().map((t) => `<option value="${esc(t.term)}"></option>`).join('');
 }
 document.addEventListener('click', (ev) => {
@@ -880,7 +901,7 @@ document.addEventListener('click', (ev) => {
     else { removed = removed.includes(term) ? removed.filter((x) => x !== term) : removed.concat([term]); store.set('tf.rm', removed); }
     renderTerms(); run();
   }
-  if (a) { userAliases = userAliases.filter((x) => x.from + '→' + x.to !== a.dataset.alias); store.set('tf.alias', userAliases); renderTerms(); run(); }
+  if (a) { userAliases = userAliases.filter((x) => x.scope!==String(S.si)||x.from + '→' + x.to !== a.dataset.alias); store.set('tf.alias', userAliases); renderTerms(); run(); }
 });
 $('#addterm').addEventListener('submit', (ev) => {
   ev.preventDefault();
@@ -893,7 +914,7 @@ $('#addterm').addEventListener('submit', (ev) => {
   $('#nt-term').value = ''; renderTerms(); run();
 });
 $('#copy-json').addEventListener('click', () => {
-  const txt = JSON.stringify({ glossary: glossary(), memory: D.memory.concat(userAliases) }, null, 1);
+  const txt = JSON.stringify({ glossary: glossary(), memory: D.memory.concat(userAliases.filter(a=>a.scope===String(S.si))) }, null, 1);
   navigator.clipboard.writeText(txt).then(() => { $('#tools-msg').textContent = '已复制。'; }, () => { $('#tools-msg').textContent = '浏览器不让复制。'; });
 });
 $('#reset').addEventListener('click', () => {
