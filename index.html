@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>会议转写术语纠错台</title>
-<meta name="claude:search" content="一个给会议语音转写稿纠正专有名词和术语的交互工具。选样例、粘贴或口述转写，规则层按术语表和拼音近似自动改字并标出疑点，再请 Claude 结合上下文复核、生成纪要待办。附评测看板，用人工校对稿逐处核对术语错误数，样式像校对稿上的红笔批改。">
-<meta name="description" content="会议语音转写的术语纠错 demo：术语表＋拼音近似自动改字、疑点标注、Claude 复核与纪要生成，附基于人工校对稿的评测。">
+<meta name="claude:search" content="一个给会议语音转写稿纠正专有名词和术语的交互工具。选样例、粘贴或口述转写，规则层按术语表和拼音近似自动改字并标出疑点，再由人工结合上下文复核、生成纪要待办。附评测看板，用人工校对稿逐处核对术语错误数，样式像校对稿上的红笔批改。">
+<meta name="description" content="会议语音转写的术语纠错 demo：术语表＋拼音近似自动改字、疑点标注、本机规则与模型记录，附基于人工校对稿的评测。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE 工作工具：冷静、精确，像编辑部的校对台
-   IDEA 校样：转写稿是校样，规则层用红笔改字，记忆用蓝笔，拿不准的用黄铅笔圈出，Claude 的改动用紫笔
+   IDEA 校样：转写稿是校样，规则层用红笔改字，记忆用蓝笔，拿不准的用黄铅笔圈出，模型回放用紫笔
    PICTURE 演示页里的大张校样本身；评测页是每场会议“原始→规则层→同步后”的错误数哑铃图
    COLOUR 白纸、墨黑；校对红 #d62718、编辑蓝 #1d5fd1、铅笔黄 #a86400、Claude 紫 #6a3fd0
    TYPE Figtree（数字与英文）+ 系统中文黑体
@@ -54,14 +54,14 @@ h1{font-size:clamp(30px,4vw,44px);font-weight:800}
     <div class="head">
       <div>
         <h1>会议转写术语纠错台</h1>
-        <p class="lede">把语音转写里听错的公司名、人名、产品名和术语改回标准写法：先按术语表和拼音自动改，拿不准的标成疑点，再请 Claude 结合上下文复核，最后生成纪要待办。</p>
+        <p class="lede">把语音转写里听错的公司名、人名、产品名和术语改回标准写法：先按术语表和拼音自动改，拿不准的标成疑点，人工核对后整理纪要和待办。</p>
         <p class="note">演示样例、术语表里的公司名和人名都是虚构的；评测数字来自团队 5 场真实会议的转写和人工校对稿，原文不公开。</p>
       </div>
       <div class="kpis" aria-label="关键数字">
         <div class="kpi hot"><b class="num">128<i>→</i>90</b><span>术语错误数：原始转写 → 规则层（5 场会、860 处术语）</span></div>
         <div class="kpi"><b class="num">0</b><span>规则层新增的误改（没有把对的字改错）</span></div>
         <div class="kpi"><b class="num">130<i>→</i>84</b><span>人工操作次数：全靠手改 → 规则层＋改一次全场同步</span></div>
-        <div class="kpi"><b class="num">85.1%<i>→</i>89.5%</b><span>术语准确率（规则层，剩下的交给 Claude 看上下文）</span></div>
+        <div class="kpi"><b class="num">85.1%<i>→</i>89.5%</b><span>术语准确率（规则层，历史测试）</span></div>
       </div>
     </div>
     <nav class="tabs" aria-label="页面">
@@ -135,7 +135,7 @@ del.ai{color:var(--vio);text-decoration-color:var(--vio);font-size:.82em}
       </div>
       <div class="sheet" id="sheet" aria-live="polite"></div>
       <div class="score" id="score" hidden></div>
-      <div class="legend"><span><i style="background:var(--red)"></i>规则层自动改（拼音近似）</span><span><i style="background:var(--blue)"></i>记忆自动改 / 已采纳</span><span><i style="background:var(--amber)"></i>疑点，点一下采纳</span><span><i style="background:var(--vio)"></i>Claude 复核改动</span></div>
+      <div class="legend"><span><i style="background:var(--red)"></i>规则层自动改（拼音近似）</span><span><i style="background:var(--blue)"></i>记忆自动改 / 已采纳</span><span><i style="background:var(--amber)"></i>疑点，点一下采纳</span><span><i style="background:var(--vio)"></i>历史模型结果见评测</span></div>
     </div>
 
 <style>
@@ -167,28 +167,16 @@ del.ai{color:var(--vio);text-decoration-color:var(--vio);font-size:.82em}
 @media(max-width:900px){.demo{grid-template-columns:minmax(0,1fr)}.edits{max-height:none}}
 </style>
     <aside class="side" aria-label="改动清单">
-      <div class="counts"><div class="c-red"><b class="num" id="n-auto">0</b>自动改</div><div class="c-amb"><b class="num" id="n-sus">0</b>疑点</div><div class="c-vio"><b class="num" id="n-ai">–</b>Claude 改</div></div>
+      <div class="counts"><div class="c-red"><b class="num" id="n-auto">0</b>自动改</div><div class="c-amb"><b class="num" id="n-sus">0</b>疑点</div><div class="c-vio"><b class="num" id="n-ai">–</b>人工采纳</div></div>
       <div class="panel">
         <h3>改动清单</h3>
         <ol class="edits" id="edits"></ol>
       </div>
       <div class="acts">
-        <button type="button" class="btn vio" id="btn-ai">请 Claude 复核疑点和上下文</button>
-        <button type="button" class="btn ghost" id="btn-min">生成纪要待办：原始稿 vs 纠错稿</button>
-        <p class="msg" id="ai-msg"></p>
+        <button type="button" class="btn vio" id="btn-ai">查看模型实验与错例</button>
+        <button type="button" class="btn ghost" id="btn-min">生成可核对的纪要草稿</button>
+        <button class="btn ghost" id="undoAll">撤回本批修改</button><button class="btn ghost" id="clearBatch">清除本组记忆</button><p class="msg" id="ai-msg"></p>
       </div>
-      <details class="panel keybox" id="keybox" hidden>
-        <summary>在 claude.ai 以外使用 Claude</summary>
-        <p class="msg">不在 claude.ai 里打开时，复核、纪要和现场评测要用你自己的 Anthropic API Key。Key 只存在这台浏览器里，请求直接发到 api.anthropic.com，不经过别的服务器。</p>
-        <form class="keyform" id="keyform" autocomplete="off">
-          <input id="k-key" type="password" placeholder="Anthropic API Key（sk-ant-…）" aria-label="Anthropic API Key">
-          <input id="k-model" placeholder="claude-sonnet-5-5" aria-label="复核用的模型">
-          <input id="k-quick" placeholder="claude-haiku-5-5" aria-label="纪要用的模型">
-          <button class="btn ghost" type="submit">保存</button>
-          <button class="btn ghost" type="button" id="k-clear">清除</button>
-        </form>
-        <p class="msg" id="k-msg"></p>
-      </details>
       <form class="panel" id="teach" autocomplete="off">
         <h3>人工改一处，记住它</h3>
         <div class="teach">
@@ -255,7 +243,7 @@ del.ai{color:var(--vio);text-decoration-color:var(--vio);font-size:.82em}
 @media(max-width:760px){.ev-head{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.drow{grid-template-columns:minmax(0,1fr) 7.5rem;gap:4px 12px}.drow .lab{grid-column:1/-1}.drow.axis .lab{display:none}}
 </style>
 <section class="view wrap" id="v-eval" aria-label="评测" hidden>
-  <div class="ev-head">
+  <details class="panel" open><summary>36 句模拟压力测试 · 历史输出节选</summary><p>整句匹配　别名规则 25/36　千问直改 31/36　DeepSeek 直改 35/36。先替换再交给 DeepSeek 全量复核为 33/36。</p><p>「视频播放时请关闭弹幕。」旧规则将“弹幕”改成 demo，两款模型直读原句均保留原文。新版按句判断，疑点交给人确认。</p><p>「我们用A政对接报销系统。」预期为 Agent，千问改成飞书，DeepSeek 改成 AI。词表和上下文仍不足以消除歧义。</p><button class="btn ghost" onclick="document.getElementById('experiments').scrollIntoView()">查看纪要对照 ↓</button></details><div class="ev-head">
     <div>
       <h2>规则层把术语错误减少约三成，没有把一处对的字改错</h2>
       <p>标准答案是知识库里人工校对过的转写稿。只数术语表里的 94 个词，英文不分大小写；逐处对齐后看纠错稿在同一位置写得对不对。</p>
@@ -264,7 +252,7 @@ del.ai{color:var(--vio);text-decoration-color:var(--vio);font-size:.82em}
       <div><b class="num">128</b><span>原始转写</span></div>
       <div class="f1"><b class="num">90</b><span>规则层</span></div>
       <div class="f2"><b class="num">81</b><span>＋人工改一次全场同步</span></div>
-      <div class="f3"><b class="num" id="flow-ai">?</b><span>Claude 复核在难例上再改对（见下方）</span></div>
+      
     </div>
   </div>
   <div class="keyline"><span><i style="border:2px solid var(--mut)"></i>原始转写</span><span><i style="background:var(--red)"></i>规则层</span><span><i style="background:var(--blue)"></i>＋人工改一次全场同步</span></div>
@@ -310,14 +298,14 @@ td.num{font-family:Figtree,sans-serif}
     </div>
     <div>
       <h3>剩下的 90 处是什么</h3>
-      <p class="d">规则层故意不碰：英文名被听成中文、错成了常用词的，都要看上下文。这部分交给 Claude 和人。</p>
+      <p class="d">规则层故意不碰：英文名被听成中文、错成了常用词的，都要看上下文。这部分由人复核。</p>
       <div class="cats" id="cats"></div>
     </div>
   </div>
 
 <style>
 .live{margin-top:38px;border:2px solid var(--vio);padding:clamp(16px,2.4vw,26px)}
-.live h3{font-size:21px}
+.live h3{font-size:20px;margin-top:16px}.live select,.live summary,.minutes input{max-width:100%;padding:8px;margin:8px 0}.live summary{cursor:pointer}.minutes fieldset{min-width:0}.live summary:hover{background:var(--tint)}
 .live p{margin:8px 0 0;color:var(--mut);max-width:62em}
 .live .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
 .prog{flex:1 1 220px;height:10px;background:var(--tint)}
@@ -332,20 +320,13 @@ td.num{font-family:Figtree,sans-serif}
 .method b{display:block;margin-bottom:2px}
 @media(max-width:760px){.method{grid-template-columns:minmax(0,1fr)}}
 </style>
-  <div class="live">
-    <h3>第三层：Claude 复核</h3>
-    <p id="live-intro">取规则层之后仍有错或动过字的 91 段（难例），再随机加 30 段本来就全对的段落当对照组，看 Claude 改对多少、会不会把对的改错。每段只给它术语表和更早会议学到的错写，不给标准答案。这一层在内部真实数据上跑，公开页只放结果；想自己试，可以在“纠错演示”页让 Claude 复核虚构样例。</p>
-    <div class="row" id="live-row" hidden><button type="button" class="btn vio" id="btn-live">开始现场评测</button><button type="button" class="btn ghost" id="live-dl" hidden>下载结果 JSON</button><div class="prog" aria-hidden="true"><i id="live-prog"></i></div><span class="src" id="live-msg"></span></div>
-    <div class="lres" id="live-res"></div>
-  </div>
-
-  <div class="method">
+<div class="live" id="experiments" style="line-height:1.9;overflow-wrap:anywhere"></div>  <div class="method">
     <h3>做法与边界</h3>
     <p><b>术语表</b>只放标准写法（94 个：客户、供应商、产品、人名、业务词），不放错词。这是客户第一天就能给的东西。</p>
     <p><b>拼音近似</b>只对中文专名开：同音、近音（平翘舌、前后鼻音、n/l）都算；三字以上的名字允许一个字声母不同，但首字要一样。</p>
     <p><b>常用词保护</b>候选片段本身是常用词（如“公益”“公式”“家具”），或和前后字组成常用词，就不自动改，只标疑点。工艺、工时这类通用业务词也只提示。</p>
     <p><b>记忆</b>人工改过一处，就把“错写→标准写法”记下来，后面同样的错写自动改；常用词、单字、太短的英文不自动套用。</p>
-    <p><b>跨会议记忆这次没帮上忙</b>5 场会各谈各的供应商，错写几乎不重复（90 处，和规则层一样）。同一客户连续开会时才会见效。</p>
+    <p><b>跨会议记忆这次没帮上忙</b>旧版在五场会里未因跨会议记忆减少错误。现在不同样例的新增记忆分开保存，其他会议的错写默认提示。</p>
     <p><b>没算进来的</b>1 场电话录音（整理时删并较多，原稿和校对稿无法逐句对齐）；数字单位、成语等非术语错误；少量错误来自校对稿改写了句子、对不齐（单独列出）。</p>
   </div>
 </section>
@@ -390,8 +371,8 @@ td.num{font-family:Figtree,sans-serif}
 </section>
 </main>
 
-<script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.26.0/dist/index.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/diff@5.2.0/dist/diff.min.js"></script>
+<script src="pinyin.js"></script>
+<script src="notes.js"></script><script src="minutes.js"></script><script src="diff.js"></script>
 <script>
 /* 会议转写术语纠错引擎
  * 三层：①历史纠错记忆（别名，精确匹配）②拼音近似（只对术语表里标了 fuzzy 的中文专名）③英文术语大小写规范
@@ -615,6 +596,14 @@ td.num{font-family:Figtree,sans-serif}
 
     run(text) {
       const edits = this.analyze(text);
+      for(const a of edits){
+        const check={'弹幕':/产品|原型|软件|系统|演示|试用/,'飞鼠':/工作群|审批|协作|文档|群里/,'租场':/工程师|实施|派驻|项目组|客户现场/}[a.from]
+        if(check){
+          const line=text.slice(0,a.s).split(/[。！？\n]/).pop()+text.slice(a.s).split(/[。！？\n]/)[0]
+          a.auto=check.test(line)&&!/视频|播放|动物|野生|办活动|场地/.test(line)
+          if(!a.auto)a.why='普通词，需确认语境'
+        }else if(a.kind==='memory'&&a.src!=='you'){a.auto=false;a.why='其他会议的记忆，仅作提示'}
+      }
       const auto = edits.filter((e) => e.auto);
       return { output: this.apply(text, auto), edits, auto, suggestions: edits.filter((e) => !e.auto) };
     }
@@ -631,13 +620,13 @@ td.num{font-family:Figtree,sans-serif}
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 存不了就算了 */ } },
+  get(k, d) { try { const v = sessionStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 存不了就算了 */ } },
 };
 const nm = (id) => (D && D.srcNames && D.srcNames[id]) || id;
 const PY = (t) => pinyinPro.pinyin(t, { toneType: 'none', type: 'array' });
 const claudeUse = (n) => (window.claude && window.claude.use) ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
-const sampleP = claudeUse('sample');
+
 const dictP = claudeUse('dictation');
 
 let D = null, COMMON = new Set(), BASE = null;
@@ -658,7 +647,7 @@ route();
 const glossary = () => { const rm = new Set(removed); return D.glossary.filter((t) => !rm.has(t.term)).concat(userTerms); };
 function aliasesFor(meeting) {
   return D.memory.filter((m) => !meeting || m.src !== meeting).map((m) => ({ from: m.from, to: m.to, safe: m.safe, src: m.src, reason: m.reason }))
-    .concat(userAliases.map((a) => ({ ...a, src: 'you', hint: true })));
+    .concat(userAliases.filter(a=>a.scope===String(S.si)).map((a) => ({ ...a, src: 'you', hint: true })));
 }
 const makeFixer = () => new TermFixerLib.TermFixer({ pinyin: PY, common: COMMON, glossary: glossary(), aliases: aliasesFor(S.meeting), rejected });
 
@@ -702,7 +691,7 @@ function tokens() {
   for (const e of S.res.edits) {
     if (e.s > p) out.push({ t: 'plain', text: t.slice(p, e.s) });
     const key = e.s + ':' + e.to;
-    if (e.kind === 'case') out.push({ t: 'plain', text: e.to });
+    if (e.kind === 'case') out.push({ t: 'plain', text: S.undone.has(key)?e.from:e.to });
     else if (e.auto && !S.undone.has(key)) out.push({ t: 'fix', kind: e.kind, from: e.from, text: e.to, key });
     else if (!e.auto && S.accepted.has(key)) out.push({ t: 'fix', kind: 'sug', from: e.from, text: e.to, key });
     else if (!e.auto) out.push({ t: 'sus', text: e.from, to: e.to, key });
@@ -762,8 +751,9 @@ function tagFor(e) {
   return '';
 }
 function render() {
+  $('#minutes').hidden=true;
   const smp = S.si >= 0 ? D.samples[S.si] : null;
-  $('#src-label').textContent = smp ? (smp.label || `${nm(smp.meeting)} · 段落 ${smp.keys[0]}–${smp.keys[smp.keys.length - 1]} · 原始自动转写`) : '自己输入 · 记忆用全部已学错写';
+  $('#src-label').textContent = smp ? (smp.label || `${nm(smp.meeting)} · 段落 ${smp.keys[0]}–${smp.keys[smp.keys.length - 1]} · 原始自动转写`) : '自己输入 · 本次会话内独立记忆';
   $('#vw-gold').hidden = !smp;
   if (!smp && S.view === 'gold') S.view = 'mark';
   for (const [id, v] of [['#vw-mark', 'mark'], ['#vw-clean', 'clean'], ['#vw-gold', 'gold']]) $(id).setAttribute('aria-pressed', String(S.view === v));
@@ -775,10 +765,10 @@ function render() {
   else sheet.innerHTML = markHTML();
 
   const vis = S.res.edits.filter((e) => e.kind !== 'case');
-  const nAuto = vis.filter((e) => e.auto && !S.undone.has(e.s + ':' + e.to)).length + S.accepted.size;
+  const nAuto = vis.filter((e) => e.auto && !S.undone.has(e.s + ':' + e.to)).length;
   $('#n-auto').textContent = nAuto;
   $('#n-sus').textContent = vis.filter((e) => !e.auto && !S.accepted.has(e.s + ':' + e.to)).length;
-  $('#n-ai').textContent = S.ai ? Math.max(S.ai.regions || 0, S.ai.changes.length) : '–';
+  $('#n-ai').textContent = S.accepted.size;
   const items = vis.map((e) => {
     const key = e.s + ':' + e.to;
     if (e.auto) { const off = S.undone.has(key); return `<li class="k-${e.kind}${off ? ' off' : ''}"><span class="pair"><del>${esc(e.from)}</del> → <b>${esc(e.to)}</b></span><span class="tag">${esc(tagFor(e))}</span><button type="button" class="mini" data-undo="${esc(key)}">${off ? '恢复' : '撤销'}</button></li>`; }
@@ -786,13 +776,13 @@ function render() {
     return `<li class="${acc ? 'k-sug' : 'k-sus'}"><span class="pair"><del>${esc(e.from)}</del> → <b>${esc(e.to)}</b>？</span><span class="tag">${esc(tagFor(e))}</span><button type="button" class="mini" data-acc="${esc(key)}">${acc ? '取消' : '采纳'}</button></li>`;
   });
   if (S.ai) for (const c of S.ai.changes) items.push(`<li class="k-ai"><span class="pair"><del>${esc(c.from || '')}</del> → <b>${esc(c.to || '')}</b></span><span class="tag">Claude · ${esc(c.why || '')}</span></li>`);
-  $('#edits').innerHTML = items.length ? items.join('') : '<li class="empty">规则层在这段没有把握的改动。剩下的（英文名被听成中文、错成常用词）可以请 Claude 看上下文。</li>';
+  $('#edits').innerHTML = items.length ? items.join('') : '<li class="empty">规则层在这段没有把握的改动。请结合原文复核专名和常用词。</li>';
 
   const sc = $('#score');
   if (smp) {
     const a = score(smp.gold, S.text), b = score(smp.gold, corrected());
     let h = `<span>标准稿里有 <b>${a.total}</b> 处术语</span><span>原始转写错 <b>${a.errors}</b> 处</span><span>规则层后错 <b>${b.errors}</b> 处${b.falsePos ? `，误改 <b>${b.falsePos}</b>` : ''}</span>`;
-    if (S.ai && S.ai.base === corrected()) { const c = score(smp.gold, S.ai.out); h += `<span style="color:var(--vio)">Claude 复核后错 <b>${c.errors}</b> 处${c.falsePos ? `，误改 <b>${c.falsePos}</b>` : ''}</span>`; }
+    if (S.ai && S.ai.base === corrected()) { const c = score(smp.gold, S.ai.out); h += `<span style="color:var(--vio)">模型回放后错 <b>${c.errors}</b> 处${c.falsePos ? `，误改 <b>${c.falsePos}</b>` : ''}</span>`; }
     sc.innerHTML = h; sc.hidden = false;
   } else sc.hidden = true;
 }
@@ -806,131 +796,11 @@ function selectSample(i) {
   run();
 }
 
-// ---------- Claude ----------
-function glossaryPrompt() { return glossary().map((t) => `${t.term}｜${t.cat}${t.note ? '｜' + t.note : ''}`).join('\n'); }
-function hintPrompt(list) { const xs = list.map((a) => `${a.from}→${a.to}`); return xs.length ? xs.join('；') : '（无）'; }
-const RULES = '只改语音识别听错的专有名词和术语，改成术语表里的标准写法；不要改语序，不要删口语、重复和语气词，不要润色，不要改标点。拿不准就不改。';
-// claude.ai 里用页面自带的 Claude；别处（如 GitHub Pages）用访客自己填的 API Key 直连 api.anthropic.com
-function parseJSON(t) {
-  const x = String(t).trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-  try { return JSON.parse(x); } catch (e) {
-    const a = x.indexOf('{'), b = x.lastIndexOf('}');
-    if (a >= 0 && b > a) { try { return JSON.parse(x.slice(a, b + 1)); } catch (e2) { /* 落到下面 */ } }
-    throw { message: 'Claude 返回的不是可解析的 JSON，再试一次。' };
-  }
-}
-function apiSample() {
-  const k = store.get('tf.apikey', null);
-  if (!k || !k.key) return null;
-  const call = async (prompt, opts = {}) => {
-    const model = opts.modelTier === 'quick' ? (k.quick || 'claude-haiku-5-5') : (k.model || 'claude-sonnet-5-5');
-    let r;
-    try {
-      r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': k.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model, max_tokens: 8000, messages: [{ role: 'user', content: prompt }] }) });
-    } catch (e) { throw { message: '连不上 api.anthropic.com（网络或浏览器拦截）。' }; }
-    if (r.status === 429) throw { code: 'rate_limited' };
-    if (!r.ok) { let m = ''; try { m = (await r.json()).error.message; } catch (e) { /* 没有正文 */ } throw { message: `API 返回 ${r.status}${m ? '：' + m : ''}` }; }
-    const j = await r.json();
-    return { text: (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join(''), model };
-  };
-  const f = async (prompt, opts) => (await call(prompt, opts)).text;
-  f.json = async (prompt, opts) => parseJSON((await call(prompt + '\n\n只输出 JSON 本身，不要解释，不要代码块标记。', opts)).text);
-  f.via = k.model || 'claude-sonnet-5-5';
-  return f;
-}
-async function getSample() {
-  const s = await sampleP;
-  if (s) return s;
-  const a = apiSample();
-  if (a) return a;
-  $('#keybox').hidden = false; $('#keybox').open = true;
-  throw { code: 'need_key', message: '这里不在 claude.ai 里：请在“纠错演示”页右侧填 Anthropic API Key 后再试。' };
-}
-$('#keyform').addEventListener('submit', (ev) => {
-  ev.preventDefault();
-  const key = $('#k-key').value.trim(), old = store.get('tf.apikey', {}) || {};
-  const v = { key: key || old.key || '', model: $('#k-model').value.trim(), quick: $('#k-quick').value.trim() };
-  if (!v.key) { $('#k-msg').textContent = '先填 Key。'; return; }
-  store.set('tf.apikey', v); $('#k-key').value = '';
-  $('#k-msg').textContent = '已保存在这台浏览器里。现在可以点上面的 Claude 按钮了。';
-});
-$('#k-clear').addEventListener('click', () => { store.set('tf.apikey', null); $('#k-msg').textContent = '已清除。'; });
-sampleP.then((s) => {
-  if (s) return;
-  $('#keybox').hidden = false;
-  const k = store.get('tf.apikey', null);
-  if (k) { $('#k-model').value = k.model || ''; $('#k-quick').value = k.quick || ''; $('#k-msg').textContent = 'Key 已保存在这台浏览器里。'; }
-});
-function errText(e) {
-  if (!e) return '出错了';
-  if (e.code === 'not_granted') return '你没有允许这个页面调用 Claude。';
-  if (e.code === 'rate_limited') return 'Claude 调用太频繁，稍等一会儿再试。';
-  if (e.code === 'need_key' && $('#v-demo').hidden) return '请先到“纠错演示”页右侧填 Anthropic API Key。';
-  return e.message || String(e);
-}
-$('#btn-ai').addEventListener('click', async () => {
-  const btn = $('#btn-ai'), msg = $('#ai-msg');
-  if (!S.text.trim()) return;
-  const base = corrected(), sus = tokens().filter((x) => x.t === 'sus');
-  const hints = aliasesFor(S.meeting);
-  const prompt = `你是会议语音转写的校对员。下面这段转写已经过规则层处理，可能还有语音识别听错的词。\n规则：${RULES}\n\n术语表（标准写法｜类别｜说明）：\n${glossaryPrompt()}\n\n以前会议里见过的错写（仅作线索，常用词要看上下文）：${hintPrompt(hints)}\n\n规则层拿不准的疑点：${sus.length ? sus.map((x) => `「${x.text}」可能是「${x.to}」`).join('；') : '（无）'}\n\n待校对文本：\n<<<\n${base}\n>>>\n\n只输出 JSON：{"text":"改好的全文","changes":[{"from":"原文片段","to":"改成","why":"不超过15字的理由"}]}`;
-  btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Claude 正在看上下文……';
-  try {
-    const s = await getSample();
-    const v = await s.json(prompt, { modelTier: 'default' });
-    if (!v || typeof v.text !== 'string') throw { message: 'Claude 没有返回可用的结果，再试一次。' };
-    let regions = 0, prev = false;
-    for (const p of Diff.diffChars(base, v.text)) { const ch = p.added || p.removed; if (ch && !prev) regions++; prev = ch; }
-    S.ai = { base, out: v.text, regions, changes: Array.isArray(v.changes) ? v.changes.filter((c) => c && c.from !== c.to).slice(0, 40) : [] };
-    const nAi = Math.max(regions, S.ai.changes.length);
-    msg.textContent = nAi ? `Claude 改了 ${nAi} 处，紫色标出。` : 'Claude 看过了，没有要改的。';
-    if (S.ai.changes.length) msg.innerHTML = esc(msg.textContent) + ' <button type="button" class="mini" id="learn-ai">记住这些改动</button>';
-    render();
-  } catch (e) { msg.className = 'msg err'; msg.textContent = errText(e); }
-  btn.disabled = false;
-});
-$('#ai-msg').addEventListener('click', (ev) => {
-  if (ev.target.id !== 'learn-ai' || !S.ai) return;
-  const f = makeFixer(); let ok = 0, hint = 0;
-  for (const c of S.ai.changes) {
-    const v = c.from && c.to ? f.vetAlias(String(c.from), String(c.to), '') : null;
-    if (!v || userAliases.some((a) => a.from === v.from && a.to === v.to)) continue;
-    userAliases.push({ from: v.from, to: v.to, safe: v.safe, reason: v.reason }); v.safe ? ok++ : hint++;
-  }
-  store.set('tf.alias', userAliases);
-  $('#ai-msg').textContent = `记住了 ${ok} 条自动改${hint ? `，${hint} 条是常用词，只作疑点提示` : ''}。`;
-  renderTerms();
-});
-
-function markTerms(text, bad) {
-  const f = makeFixer(); const occ = f.findTerms(text).map((o) => ({ ...o, cls: 'okterm' }));
-  for (const b of bad) { let i = text.indexOf(b); while (i !== -1) { if (!occ.some((o) => i < o.e && i + b.length > o.s)) occ.push({ s: i, e: i + b.length, cls: 'badterm' }); i = text.indexOf(b, i + 1); } }
-  occ.sort((a, b) => a.s - b.s); let out = '', p = 0;
-  for (const o of occ) { if (o.s < p) continue; out += esc(text.slice(p, o.s)) + `<span class="${o.cls}">${esc(text.slice(o.s, o.e))}</span>`; p = o.e; }
-  return out + esc(text.slice(p));
-}
-function minutesHTML(title, v, bad) {
-  if (!v || v.error) return `<h3>${esc(title)}</h3><p class="msg err">${esc(v ? v.error : '没有结果')}</p>`;
-  const todos = Array.isArray(v.todos) ? v.todos : [];
-  return `<h3>${esc(title)}</h3><p>${markTerms(String(v.summary || ''), bad)}</p><ol>${todos.map((t) => `<li><b>${markTerms(String(t.who || '未明确'), bad)}</b>：${markTerms(String(t.what || ''), bad)}</li>`).join('') || '<li>没有提取到待办</li>'}</ol>`;
-}
-$('#btn-min').addEventListener('click', async () => {
-  const btn = $('#btn-min'), msg = $('#ai-msg');
-  if (!S.text.trim()) return;
-  const ask = (t) => `下面是一段会议转写。请写简短纪要，只输出 JSON：{"summary":"不超过60字的概要","todos":[{"who":"负责人，没提到就写“未明确”","what":"要做的事"}]}\n转写：\n<<<\n${t}\n>>>`;
-  btn.disabled = true; msg.className = 'msg'; msg.textContent = '正在用两份稿子各生成一次纪要……';
-  try {
-    const s = await getSample();
-    const [a, b] = await Promise.allSettled([s.json(ask(S.text), { modelTier: 'quick' }), s.json(ask(currentOut()), { modelTier: 'quick' })]);
-    const bad = [...new Set(S.res.edits.filter((e) => e.kind !== 'case').map((e) => e.from).concat(S.ai ? S.ai.changes.map((c) => String(c.from || '')) : []).filter((x) => x.length >= 2))];
-    $('#m-raw').innerHTML = minutesHTML('用原始转写', a.status === 'fulfilled' ? a.value : { error: errText(a.reason) }, bad);
-    $('#m-fix').innerHTML = minutesHTML('用纠错后的转写', b.status === 'fulfilled' ? b.value : { error: errText(b.reason) }, bad);
-    $('#minutes').hidden = false; msg.textContent = '纪要在页面下方。';
-    $('#minutes').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  } catch (e) { msg.className = 'msg err'; msg.textContent = errText(e); }
-  btn.disabled = false;
-});
-
+try{localStorage.removeItem('tf.apikey')}catch{}
+$('#btn-ai').onclick=()=>{location.hash='eval';route();$('#experiments').scrollIntoView()}
+$('#btn-min').onclick=()=>reviewMinutes($('#minutes'),currentOut())
+$('#undoAll').onclick=()=>{S.undone=new Set(S.res.edits.map(e=>e.s+':'+e.to));S.accepted.clear();render()}
+$('#clearBatch').onclick=()=>{userAliases=userAliases.filter(a=>a.scope!==String(S.si));store.set('tf.alias',userAliases);run();renderTerms()}
 // ---------- 交互 ----------
 document.addEventListener('click', (ev) => {
   const u = ev.target.closest('[data-undo]'), a = ev.target.closest('[data-acc]');
@@ -951,7 +821,7 @@ $('#teach').addEventListener('submit', (ev) => {
   if (!glossary().some((t) => t.term === to)) { userTerms.push({ term: to, cat: '自定义', fuzzy: /^[一-鿿]{2,5}$/.test(to), note: '你加的' }); store.set('tf.terms', userTerms); }
   const v = makeFixer().vetAlias(from, to, '');
   if (!v) { msg.textContent = '这两个写法一样，不用记。'; return; }
-  userAliases = userAliases.filter((a) => !(a.from === v.from && a.to === v.to)).concat([{ from: v.from, to: v.to, safe: v.safe, reason: v.reason }]);
+  userAliases = userAliases.filter((a) => a.scope!==String(S.si)||!(a.from === v.from && a.to === v.to)).concat([{ scope:String(S.si), from: v.from, to: v.to, safe: v.safe, reason: v.reason }]);
   store.set('tf.alias', userAliases);
   msg.textContent = v.safe ? `记住了：「${v.from}」以后自动改成「${to}」。` : `记住了，但${v.reason}，以后只标成疑点。`;
   $('#t-from').value = ''; $('#t-to').value = '';
@@ -991,81 +861,14 @@ function renderEval() {
   const total = Object.values(D.missed).reduce((a, c) => a + c.count, 0);
   const order = ['英文名被识别成别的字', '错成了常用词，要靠上下文', '读音差得远/其他', '标准稿改写造成的对齐误差'];
   $('#cats').innerHTML = order.filter((k) => D.missed[k]).map((k) => { const c = D.missed[k]; return `<div class="cat"><div class="ct"><span>${esc(k)}</span><b>${c.count}</b></div><div class="meter${k.startsWith('标准稿') ? ' gray' : ''}"><i style="width:${(100 * c.count / total).toFixed(1)}%"></i></div><div class="eg">${c.items.slice(0, 6).map((x) => `<del>${esc(x.got)}</del>→${esc(x.term)}`).join('　')}${D.public && c.items.length < 6 ? '　等（客户、供应商和人名的例子不公开）' : ''}</div></div>`; }).join('');
-  renderLive(store.get('tf.live.v1', null));
+  meetingBench($('#experiments'),window.minutesData);
 }
-
-function renderLive(r) {
-  const box = $('#live-res'), sub = D.subset;
-  const h = sub.hard, c = sub.control;
-  let html = `<div><b class="num">${h.raw.errors} <i>→</i> ${h.l2.errors}</b>难例集：原始 → 规则层后（${h.raw.total} 处术语）</div>`;
-  if (r) {
-    html += `<div style="background:var(--viobg)"><b class="num" style="color:var(--vio)">${r.hard.errors}</b>Claude 复核后还错</div><div><b class="num">${r.hard.falsePos - r.base.hard.falsePos >= 0 ? '+' : ''}${r.hard.falsePos - r.base.hard.falsePos}</b>Claude 在难例里新增的误改</div><div><b class="num">${r.control.errors + r.control.falsePos}</b>对照组 ${c.n} 段（${c.raw.total} 处术语）里被改错的</div><div><b class="num">${r.calls}</b>次调用 · ${Math.round(r.ms / 1000)} 秒 · ${esc(r.when)}</div>`;
-    $('#flow-ai').textContent = String(r.base.hard.errors - r.hard.errors);
-    if (D.public) $('#live-row').hidden = false;
-    $('#live-msg').textContent = D.public ? `在内部真实数据上跑的一次结果${r.via ? '（' + r.via + '）' : ''}。` : r.repo ? `仓库里保存的一次结果${r.via ? '（' + r.via + '）' : ''}。点按钮可以在你的浏览器里重跑。` : '上次在这个浏览器里跑的结果。再点会重跑。';
-  } else if (D.public) html += `<div><b class="num">待补</b>Claude 复核后还错（在内部真实数据上跑完后补上）</div><div><b class="num">${c.n}</b>段对照组，用来查 Claude 会不会改错</div>`;
-  else html += `<div><b class="num">?</b>Claude 复核后还错（点上面的按钮现场跑）</div><div><b class="num">${c.n}</b>段对照组，用来查 Claude 会不会改错</div>`;
-  box.innerHTML = html;
-}
-
-$('#btn-live').addEventListener('click', async () => {
-  const btn = $('#btn-live'), msg = $('#live-msg'), bar = $('#live-prog');
-  const segs = D.hard.map((h, i) => ({ ...h, id: 'h' + i, set: 'hard' })).concat(D.control.map((h, i) => ({ ...h, id: 'c' + i, set: 'control' })));
-  const byM = {}; for (const s of segs) (byM[s.m] = byM[s.m] || []).push(s);
-  const batches = []; for (const [m, arr] of Object.entries(byM)) for (let i = 0; i < arr.length; i += 14) batches.push({ m, items: arr.slice(i, i + 14) });
-  btn.disabled = true; msg.textContent = '准备调用 Claude……'; bar.style.width = '2%';
-  const out = {}; const t0 = Date.now(); let calls = 0;
-  try {
-    const s = await getSample();
-    const g = D.glossary.map((t) => `${t.term}｜${t.cat}${t.note ? '｜' + t.note : ''}`).join('\n');
-    for (let bi = 0; bi < batches.length; bi++) {
-      const b = batches[bi];
-      msg.textContent = `第 ${bi + 1}/${batches.length} 批 · ${nm(b.m)}`;
-      const prompt = `你是会议语音转写的校对员。下面是同一场会议里的若干段转写，已经过规则层处理，可能还有语音识别听错的词。\n规则：${RULES}\n\n术语表（标准写法｜类别｜说明）：\n${g}\n\n以前会议里见过的错写（仅作线索）：${hintPrompt(D.memBefore[b.m] || [])}\n\n段落：\n${JSON.stringify(b.items.map((x) => ({ id: x.id, text: x.l2 })))}\n\n只输出 JSON：{"segments":[{"id":"段落 id","text":"改好的这一段"}]}，每段都要返回，没改就原样返回。`;
-      calls++;
-      const v = await s.json(prompt, { modelTier: 'default' });
-      for (const x of (v && Array.isArray(v.segments) ? v.segments : [])) if (x && typeof x.text === 'string') out[x.id] = x.text;
-      bar.style.width = ((bi + 1) / batches.length * 100).toFixed(0) + '%';
-    }
-    const acc = () => ({ total: 0, errors: 0, falsePos: 0 });
-    const R = { hard: acc(), control: acc(), base: { hard: acc(), control: acc() } };
-    for (const x of segs) {
-      const a = score(x.gold, out[x.id] ?? x.l2), b = score(x.gold, x.l2);
-      for (const k of ['total', 'errors', 'falsePos']) { R[x.set][k] += a[k]; R.base[x.set][k] += b[k]; }
-    }
-    R.calls = calls; R.ms = Date.now() - t0; R.when = new Date().toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    R.missing = segs.filter((x) => !(x.id in out)).length;
-    R.via = s.via || 'claude.ai';
-    store.set('tf.live.v1', R); renderLive(R);
-    $('#live-dl').hidden = false;
-    msg.textContent = R.missing ? `完成，${R.missing} 段 Claude 没返回，按规则层结果计。` : '完成。';
-  } catch (e) { msg.textContent = errText(e); }
-  btn.disabled = false;
-});
-
-const dlP = claudeUse('downloads');
-$('#live-dl').addEventListener('click', async () => {
-  const r = store.get('tf.live.v1', null); if (!r) return;
-  const txt = JSON.stringify({ ...r, repo: undefined }, null, 1);
-  if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
-  const dl = await dlP;
-  try {
-    if (dl) await dl.save({ filename: 'claude_eval.json', data: txt });
-    else {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = 'claude_eval.json';
-      document.body.appendChild(a); a.click(); a.remove();
-    }
-    $('#live-msg').textContent = '已保存 claude_eval.json（也复制到了剪贴板）。放进 GitHub 仓库根目录，所有访客都能看到这组数字。';
-  } catch (e) { $('#live-msg').textContent = '没能保存文件，结果已复制到剪贴板：新建 claude_eval.json 粘贴进去即可。'; }
-});
-
 // ---------- 术语表页 ----------
 function renderTerms() {
   const rm = new Set(removed);
   const rows = D.glossary.map((t) => ({ ...t, mine: false, off: rm.has(t.term) })).concat(userTerms.map((t) => ({ ...t, mine: true })));
   $('#gl').innerHTML = `<thead><tr><th>术语</th><th>类别</th><th>近音</th><th>说明</th><th></th></tr></thead><tbody>${rows.map((t) => `<tr${t.off ? ' style="opacity:.45"' : ''}><td><b>${esc(t.term)}</b></td><td>${esc(t.cat)}</td><td>${t.fuzzy ? '<span class="fz">✓</span>' : ''}</td><td>${esc(t.note || '')}</td><td><button type="button" class="mini" data-term="${esc(t.term)}" data-mine="${t.mine ? 1 : 0}">${t.mine ? '删除' : t.off ? '启用' : '停用'}</button></td></tr>`).join('')}</tbody>`;
-  const mem = D.memory.map((m) => ({ ...m, mine: false })).concat(userAliases.map((a) => ({ ...a, src: 'you', mine: true })));
+  const mem = D.memory.map((m) => ({ ...m, mine: false })).concat(userAliases.filter(a=>a.scope===String(S.si)).map((a) => ({ ...a, src: 'you', mine: true })));
   $('#mem').innerHTML = mem.map((m) => `<li class="${m.safe ? '' : 'unsafe'}"><span><del>${esc(m.from)}</del> → <b>${esc(m.to)}</b></span><small>${m.mine ? '你教的' : m.src === 'earlier' ? '示例记忆（虚构）' : '学自' + esc(nm(m.src))}${m.safe ? ' · 自动改' : ' · 只作线索：' + esc(m.reason || '')}</small>${m.mine ? `<button type="button" class="mini" data-alias="${esc(m.from + '→' + m.to)}">删除</button>` : ''}</li>`).join('');
   $('#term-list').innerHTML = glossary().map((t) => `<option value="${esc(t.term)}"></option>`).join('');
 }
@@ -1106,9 +909,7 @@ Promise.all([fetch('data.json').then((r) => r.json()), fetch('common.txt').then(
   BASE = new TermFixerLib.TermFixer({ pinyin: PY, common: COMMON, glossary: D.glossary });
   $('#samples').innerHTML = D.samples.map((s, i) => `<button type="button" class="chip" data-i="${i}" aria-pressed="false">${esc(s.chip || (nm(s.meeting) + ' ' + (D.samples.filter((x, j) => x.meeting === s.meeting && j < i).length + 1)))}</button>`).join('') + '<button type="button" class="chip" data-i="-1" aria-pressed="false">自己输入 / 口述</button>';
   $('#samples').addEventListener('click', (ev) => { const c = ev.target.closest('.chip'); if (c) selectSample(+c.dataset.i); });
-  if (D.public) $('#btn-live').hidden = true;
   renderTerms(); renderEval(); selectSample(0);
-  if (!store.get('tf.live.v1', null)) fetch('claude_eval.json').then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.hard && j.base) renderLive({ ...j, repo: true }); }).catch(() => {});
 }).catch((e) => { $('#sheet').innerHTML = '<span class="msg err">数据没加载出来：' + esc(e.message || e) + '</span>'; });
 }
 </script>
